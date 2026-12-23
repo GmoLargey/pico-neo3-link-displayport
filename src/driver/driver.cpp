@@ -4,6 +4,7 @@
 // display), so no frame ever passes through this code. All it does per packet is decode 64 bytes and
 // hand SteamVR a pose, with the time the pose was really sampled.
 #include "link.h"
+#include "wifi.h"
 #include "core.h"
 #include "openvr_min.h"
 #include "hand_poses.h"
@@ -19,7 +20,7 @@
 
 using namespace n3l;
 namespace {
-vr::IVRDriverContext *g_ctx; vr::IVRServerDriverHost *g_host; vr::IVRProperties *g_props; vr::IVRDriverInput *g_input; vr::IVRDriverLog *g_log;
+vr::IVRDriverContext *g_ctx; vr::IVRServerDriverHost *g_host; vr::IVRProperties *g_props; vr::IVRDriverInput *g_input; vr::IVRDriverLog *g_log; vr::IVRSettings *g_settings;
 void logf(const char *f, ...) {
   char b[512]; va_list a; va_start(a, f); vsnprintf(b, sizeof b - 1, f, a); va_end(a); // SteamVR puts the driver name in front
   strcat_s(b, "\n"); if (g_log) g_log->Log(b);
@@ -29,7 +30,15 @@ std::wstring moduleDir() {
   wchar_t p[MAX_PATH]; GetModuleFileNameW(m, p, MAX_PATH); std::wstring s = p; return s.substr(0, s.find_last_of(L'\\'));
 }
 
+// Body parts shown to SteamVR as trackers. The setting switches each on or off; role is what SteamVR calls it.
+struct Part { const char *name, *role, *type, *setting; int joint; bool on; };
+const Part kParts[] = {{"HIPS", "Waist", "waist", "bodyHips", N3W_J_HIPS, true}, {"FOOT-L", "LeftFoot", "left_foot", "bodyFeet", N3W_J_ANKLE_L, true}, {"FOOT-R", "RightFoot", "right_foot", "bodyFeet", N3W_J_ANKLE_R, true},
+                       {"KNEE-L", "LeftKnee", "left_knee", "bodyKnees", N3W_J_KNEE_L, true}, {"KNEE-R", "RightKnee", "right_knee", "bodyKnees", N3W_J_KNEE_R, true}, {"CHEST", "Chest", "chest", "bodyChest", N3W_J_CHEST, false},
+                       {"ELBOW-L", "LeftElbow", "left_elbow", "bodyElbows", N3W_J_ELBOW_L, false}, {"ELBOW-R", "RightElbow", "right_elbow", "bodyElbows", N3W_J_ELBOW_R, false}};
+constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
+
 struct Settings {
+  bool wifi, part[kPartCount]; char address[48];
   bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain, mask;
   V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
@@ -44,6 +53,7 @@ struct Settings {
     s.sensor = {c.num("sensorX", -0.057), c.num("sensorY", -0.014), c.num("sensorZ", -0.057)}; s.winW = (int)c.num("testWindowWidth", 0); s.winH = (int)c.num("testWindowHeight", 0);
     s.ctrlOff[0] = {c.num("controllerX", -0.003), c.num("controllerY", -0.03), c.num("controllerZ", -0.045)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 1) != 0;
     s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
+    s.wifi = c.num("headsetApp", 1) != 0; strncpy_s(s.address, c.str("headsetAddress", "").c_str(), _TRUNCATE); for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;
     s.mask = c.num("hiddenAreaSize", 0) / 100; s.mask = s.mask <= 0 || s.mask >= kMaskOff ? 0 : std::max(s.mask, kMaskMin);
     return s;
   }
@@ -216,19 +226,47 @@ struct Controller : vr::ITrackedDeviceServerDriver {
   bool skelSent = false;
 };
 
+// ---------------------------------------------------------------- body trackers
+struct Tracker : vr::ITrackedDeviceServerDriver {
+  int n; std::atomic<uint32_t> id{~0u}; std::mutex lock; vr::DriverPose_t last = blankPose(false); BodyPoint point; bool shown = false, held = false;
+  explicit Tracker(int i) : n(i) {}
+  std::string serial() const { return std::string("PICO-N3L-BODY-") + kParts[n].name; }
+  int32_t Activate(uint32_t i) override {
+    uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const std::string t = std::string("vive_tracker_") + kParts[n].type; // the type games already know how to use
+    setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, std::string("PICO body tracking, ") + kParts[n].role); setS(k, vr::Prop_SerialNumber, serial());
+    setS(k, vr::Prop_RegisteredDeviceType, "n3ldp/" + serial()); setS(k, vr::Prop_ControllerType, t); setS(k, vr::Prop_InputProfilePath, "{htc}/input/tracker/" + t + "_profile.json");
+    setS(k, vr::Prop_RenderModelName, "{htc}vr_tracker_vive_1_0"); setI(k, vr::Prop_ControllerRoleHint, vr::TrackedControllerRole_OptOut);
+    setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, false);
+    const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
+    for (int m = 0; m < 8; m++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + m), std::string("{htc}/icons/tracker_status_") + st[m] + ".png");
+    id = i; return 0;
+  }
+  void Deactivate() override { id = ~0u; }
+  void EnterStandby() override {}
+  void *GetComponent(const char *) override { return nullptr; }
+  void DebugRequest(const char *, char *p, uint32_t m) override { if (m) p[0] = 0; }
+  vr::DriverPose_t GetPose() override { std::lock_guard l(lock); return last; }
+  void submit(const vr::DriverPose_t &p) {
+    { std::lock_guard l(lock); last = p; }
+    uint32_t i = id; if (i != ~0u) g_host->TrackedDevicePoseUpdated(i, p, sizeof p);
+  }
+};
+
 // ---------------------------------------------------------------- link thread
 class Session {
 public:
-  Hmd hmd; Controller ctrl[2]{Controller(0), Controller(1)};
+  Hmd hmd; Controller ctrl[2]{Controller(0), Controller(1)}; std::unique_ptr<Tracker> body[kPartCount]; std::atomic<bool> bodySeen{false};
   std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, boundaryDirty{false}, gotAxis{false}, gotIpd{false}, saveLatency{false}; std::atomic<int> battery[2]{-1, -1};
   std::vector<std::pair<float, float>> boundary; std::mutex boundaryLock;
   bool start() {
     Settings s = cfg(); if (s.udpPort) tx_.reset(new UdpTransport(s.udpPort)); else tx_.reset(new HidTransport);
     if (s.ipd > 0) hmd.optics.ipd = (float)s.ipd;
+    for (int i = 0; i < kPartCount; i++) body[i].reset(new Tracker(i));
+    if (s.wifi && !wifi_.start(s.address, [this](const n3w_data &d, bool any, double now) { fromApp(d, any, now); }, [](int found, const char *a) { logf(found ? "headset app found at %s" : "headset app at %s stopped answering", a); })) logf("no network for the headset app");
     run_ = true; reader_ = std::thread([this] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); readLoop(); }); writer_ = std::thread([this] { writeLoop(); }); return true;
   }
   void stop() {
-    if (!run_) return;
+    wifi_.stop(); if (!run_) return;
     run_ = false; { std::lock_guard l(hl_); } cv_.notify_all(); reader_.join(); writer_.join(); tx_->close();
   }
   void vibrate(int hand, const vr::VREvent_HapticVibration_t &e) {
@@ -275,6 +313,36 @@ private:
       }
       for (int i = 0; i < 2; i++) if (set[i]) buzz(i, h[i]);
     }
+  }
+  // ---- the headset app: touch when there is no helper, and body tracking
+  WifiLink wifi_; LinkClock appClock_; RoomMatch room_; std::atomic<int> appTouch_[2]{0, 0}; std::atomic<double> appAt_{-9}, bodyAt_{-9}; int appPackets_ = 0, appLost_ = 0, appCal_ = -1; uint16_t appSeq_ = 0; double appLog_ = 0, appGap_ = 0, appLast_ = 0;
+  struct HeadAt { double t = -9; Pose s; } heads_[64]; int headNo_ = 0; std::mutex headLock_; // the last heads from the cable
+  uint8_t touchFromApp(int h, double now) const { return now - appAt_ < 0.3 ? (uint8_t)appTouch_[h].load() : 0; }
+  void fromApp(const n3w_data &d, bool any, double now) { // from the network thread
+    if (any) {
+      double t = appClock_.add(0, d.t_us * 1e-6, now); for (int h = 0; h < 2; h++) appTouch_[h] = d.flags & (h ? N3W_F_RIGHT : N3W_F_LEFT) ? d.keys[h].touch & 31 : 0;
+      if (appAt_ < 0) logf("touch sensors come from the headset app");
+      if (now - appAt_ < 1) appGap_ = std::max(appGap_, now - appAt_), appLost_ += std::clamp((int)(uint16_t)(d.seq - appSeq_) - 1, 0, 200); appSeq_ = d.seq; appPackets_++; appAt_ = now;
+      int cal = d.trackers * 2 + !!(d.flags & N3W_F_CALIBRATED) + (d.h.zero << 8); if (cal != appCal_) { appCal_ = cal; logf("motion trackers: %d connected%s (PICO's state: calibration %d, reason %d, body %d, reason %d)", d.trackers, !d.trackers ? "" : cal & 1 ? ", calibrated" : ", not calibrated", d.h.zero & 15, d.h.zero >> 4 & 15, d.h.zero >> 8 & 15, d.h.zero >> 12); }
+      auto pose = [](const n3w_pose &p) { Pose o; o.p = {p.p[0], p.p[1], p.p[2]}; o.q = normalized({p.q[0], p.q[1], p.q[2], p.q[3]}); return o; };
+      if (d.flags & N3W_F_HEAD) {
+        HeadAt best; { std::lock_guard l(headLock_); for (auto &x : heads_) if (std::fabs(x.t - t) < std::fabs(best.t - t)) best = x; }
+        if (std::fabs(best.t - t) < 0.03 && (!room_.ready || (len(best.s.v) < 0.25 && len(best.s.w) < 0.5)) && room_.add(pose(d.head), best.s, now)) logf("app and cable rooms matched: shift %.3f %.3f %.3f m, turn %.1f degrees", room_.shift.x, room_.shift.y, room_.shift.z, room_.yaw * 57.29578);
+      }
+      if ((d.flags & N3W_F_BODY) && room_.ready) {
+        if (!bodySeen.exchange(true)) logf("body tracking arrives");
+        bodyAt_ = now; Settings s = cfg();
+        for (int i = 0; i < kPartCount; i++) {
+          Tracker &b = *body[i]; if (!s.part[i]) { if (b.shown) b.shown = false, b.submit(blankPose(false)); continue; }
+          Pose q = room_.apply(pose(d.joint[kParts[i].joint])); b.submit(makePose(b.point.push(t, q.p, q.q), t - now, 1, 10, 30)); b.shown = true; b.held = false;
+        }
+      }
+      if (now - appLog_ > 60) { if (appLog_) logf("headset app: %d packets in a minute, %d lost, longest wait %.0f ms", appPackets_, appLost_, appGap_ * 1000); appLog_ = now; appPackets_ = appLost_ = 0; appGap_ = 0; }
+    }
+    if (!any && bodyAt_ > 0 && now - bodyAt_ > 0.045) for (auto &b : body) if (b->shown && !b->held) { // Wi-Fi pauses for 0.1 s now and then: stay there, SteamVR would let a moving foot fly on
+      b->held = true; Pose h = b->point.s; h.p = h.p + h.v * 0.05; h.v = h.w = {}; b->submit(makePose(h, 0, 1, 10, 30));
+    }
+    if (bodyAt_ > 0 && now - bodyAt_ > 0.5) { bodyAt_ = -9; logf("no body tracking for half a second"); for (auto &b : body) if (b->shown) b->shown = false, b->submit(blankPose(false)); }
   }
   bool helperFresh(double now) const { return xHead_ > 0 && now - xHead_ < 0.5; }
   void readLoop() {
@@ -324,7 +392,7 @@ private:
     for (int h = 0; h < 2; h++) if (ctrlAt_[h] && now - ctrlAt_[h] > 0.5) { ctrlAt_[h] = 0; ctrl[h].submit(blankPose(false)); ctrl[h].keys({}, 0, now); }
   }
   void head(Pose q, double t, double now) {
-    Settings s = cfg(); q.v = velocityAtHead(q, s.sensor);
+    Settings s = cfg(); q.v = velocityAtHead(q, s.sensor); { std::lock_guard l(headLock_); heads_[headNo_++ & 63] = {t, q}; }
     predictor_.push(t, q.w, q.v); double ahead = 0;
     if (s.predictor && s.headPrediction > 0 && len(q.v) < 10 && len(q.w) < 35) { // up to about the middle between what the compositor (20 ms) and a game (30 ms) ask for
       ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead);
@@ -382,7 +450,7 @@ private:
       Stock s = decodeStock(p); double t = clock_.add(type, s.t, now);
       if (type == N3L_T_HEAD) { setIpd((p[62] + 578) / 10000.f); head(s.pose, t, now); return true; }
       if (s.state != 2) return true;
-      int h = type - 1; controller(h, s.pose, t, now); ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
+      int h = type - 1; controller(h, s.pose, t, now); s.keys.touch |= touchFromApp(h, now); ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
       if (s.battery) battery[h] = s.battery <= 5 ? s.battery * 20 : std::min<int>(s.battery, 100);
       return true;
     }
@@ -410,7 +478,7 @@ private:
 
 // ---------------------------------------------------------------- provider
 class Provider : public vr::IServerTrackedDeviceProvider {
-  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0; HMODULE dist_ = nullptr;
+  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0; HMODULE dist_ = nullptr;
 
   bool loadIni() { // true if it changed
     WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &a);
@@ -450,6 +518,7 @@ public:
     g_ctx = ctx;
     g_log = (vr::IVRDriverLog *)ctx->GetGenericInterface(vr::IVRDriverLog::Version); g_host = (vr::IVRServerDriverHost *)ctx->GetGenericInterface(vr::IVRServerDriverHost::Version);
     g_props = (vr::IVRProperties *)ctx->GetGenericInterface(vr::IVRProperties::Version); g_input = (vr::IVRDriverInput *)ctx->GetGenericInterface(vr::IVRDriverInput::Version);
+    g_settings = (vr::IVRSettings *)ctx->GetGenericInterface(vr::IVRSettings::Version);
     if (!g_host || !g_props || !g_input) return vr::VRInitError_Init_InterfaceNotFound;
     std::wstring dir = moduleDir(); ini_ = dir + L"\\..\\..\\n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons;
     if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
@@ -482,6 +551,11 @@ public:
     for (int h = 0; h < 2; h++) {
       if (s_->seen[h] && !added_[h]) { added_[h] = true; g_host->TrackedDeviceAdded(s_->ctrl[h].serial(), vr::TrackedDeviceClass_Controller, &s_->ctrl[h]); }
       int b = s_->battery[h]; if (s_->ctrl[h].c && b >= 0 && b != battery_[h]) { battery_[h] = b; setF(s_->ctrl[h].c, vr::Prop_DeviceBatteryPercentage, b / 100.f); }
+    }
+    if (s_->bodySeen) for (int i = 0; i < kPartCount; i++) if (!addedBody_[i] && cfg().part[i]) {
+      addedBody_[i] = true; const std::string serial = s_->body[i]->serial(), key = "/devices/n3ldp/" + serial; char r[64] = ""; int32_t e = 0;
+      if (g_settings) { g_settings->GetString("trackers", key.c_str(), r, sizeof r, &e); if (!r[0]) g_settings->SetString("trackers", key.c_str(), (std::string("TrackerRole_") + kParts[i].role).c_str(), &e); } // "Manage trackers" in SteamVR; a role chosen there is kept
+      if (!g_host->TrackedDeviceAdded(serial.c_str(), vr::TrackedDeviceClass_GenericTracker, s_->body[i].get())) logf("SteamVR refused the tracker %s", kParts[i].name);
     }
     double now = nowSeconds();
     if (now > nextCheck_) { nextCheck_ = now + 1; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); }

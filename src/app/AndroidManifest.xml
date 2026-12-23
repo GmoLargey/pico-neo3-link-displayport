@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.gmolargey.n3ldp" android:versionCode="3" android:versionName="1.0.0-beta.3">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <application android:label="Neo 3 Link touch and trackers" android:icon="@drawable/icon" android:extractNativeLibs="true" android:allowBackup="false">
+    <activity android:name=".Main" android:exported="true" android:launchMode="singleTask">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <service android:name=".Link" android:exported="false"/>
+  </application>
+</manifest>

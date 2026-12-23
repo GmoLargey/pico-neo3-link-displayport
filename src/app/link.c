@@ -1,0 +1,135 @@
+// Headset app for the PICO Neo 3 Link in DisplayPort mode, for headsets without root.
+//
+// PICO's service never sends the controllers' touch sensors to the PC. An ordinary app may read them, and the motion trackers' body tracking,
+// through PICO's client libraries, but may not use the cable. So this sends them over the home network, see n3ldp_wifi.h.
+#include <arpa/inet.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <jni.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/system_properties.h>
+#include <time.h>
+#include <unistd.h>
+#include "../common/n3ldp_wifi.h"
+
+// PICO's records. Poses are doubles in metres.
+typedef struct { int64_t t; double p[3], q[4]; /* w x y z */ uint8_t rest[0x170 - 0x40]; } pico_pose;
+typedef struct { int32_t side, home, app, ax, by, grip, rocker, trigger, t_ax, t_by, t_rocker, t_trigger, t_thumbrest; uint8_t trigger_value, grip_value, rocker_v, rocker_h, battery, pad[0x50 - 0x39]; } pico_keys;
+typedef struct { int32_t online; uint8_t rest[0x44]; } pico_tracker;
+typedef struct { int64_t t; double p[3], q[4]; /* x y z w */ } pico_joint_pose;
+typedef struct { int32_t role, pad; pico_joint_pose local, global; uint8_t rest[0xF8 - 0x88]; } pico_joint;
+_Static_assert(sizeof(pico_pose) == 0x170 && sizeof(pico_keys) == 0x50 && sizeof(pico_tracker) == 0x48 && sizeof(pico_joint) == 0xF8, "PICO's layouts");
+
+static volatile int g_stop, g_allow_body = 1; static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static char g_status[900] = "Starting";
+static int64_t ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000LL + t.tv_nsec; }
+static int in_dp(void) { char v[PROP_VALUE_MAX] = ""; __system_property_get("sys.pxr.dpconnection", v); return strcmp(v, "0") != 0; } // unknown counts as yes
+static int home_network(uint32_t a) { a = ntohl(a); return a >> 24 == 10 || a >> 20 == 0xAC1 || a >> 16 == 0xC0A8 || a >> 16 == 0xA9FE || a >> 24 == 127; } // never answer the internet
+static void say(const char *s) { pthread_mutex_lock(&g_lock); snprintf(g_status, sizeof g_status, "%s", s); pthread_mutex_unlock(&g_lock); }
+
+static void *T, *C;
+static int (*p_head)(void *, int64_t, pico_pose *, pico_pose *), (*p_keys)(void *, void *), (*p_status)(void *, void *);
+static int (*p_trackers)(void *, void *), (*p_state)(void *, void *), (*p_body)(void *, int64_t, void *), (*p_start)(void *, int, int);
+static const char *load(void) {
+  void *t = dlopen("libtrackingclient.pxr.so", RTLD_NOW), *c = dlopen("libpxrcontrollerclient.pxr.so", RTLD_NOW);
+  if (!t || !c) return "This headset's system does not have PICO's Neo 3 libraries, so this app cannot work here.";
+  void *(*mt)(void), *(*mc)(void); *(void **)&mt = dlsym(t, "CreateClient"); *(void **)&mc = dlsym(c, "createControllerClient");
+  *(void **)&p_head = dlsym(t, "GetHeadData"); *(void **)&p_keys = dlsym(c, "GetControllerKeyData"); *(void **)&p_status = dlsym(c, "getControllerStatus");
+  *(void **)&p_trackers = dlsym(t, "getSwiftTrackerInfo"); *(void **)&p_state = dlsym(t, "GetSwiftState"); *(void **)&p_body = dlsym(t, "GetBodyTrackingData"); *(void **)&p_start = dlsym(t, "SetBodyTrackingMode");
+  if (!mt || !mc || !p_head || !p_keys || !p_status) return "This headset's system is too different from the one this app was made for (5.13.7).";
+  if (!T) T = mt();
+  if (!C) C = mc();
+  return T && C ? NULL : "PICO's tracking service does not answer. Restart the headset.";
+}
+
+static int read_keys(int hand, n3l_keys *o, int *battery) {
+  struct { pico_keys k; uint8_t guard[128]; } r; memset(&r, 0, sizeof r); r.k.side = hand + 1; memset(o, 0, sizeof *o); o->stick_v = o->stick_h = 128;
+  if (p_keys(C, &r) < 0) return 0;
+  const pico_keys *s = &r.k;
+  o->buttons = (uint8_t)((s->home == 1) * N3L_BTN_HOME | (s->app == 1) * N3L_BTN_APP | (s->ax == 1) * N3L_BTN_AX | (s->by == 1) * N3L_BTN_BY | (s->grip == 1) * N3L_BTN_GRIP | (s->rocker == 1) * N3L_BTN_STICK | (s->trigger == 1) * N3L_BTN_TRIGGER);
+  o->touch = (uint8_t)((s->t_ax > 0) * N3L_TCH_AX | (s->t_by > 0) * N3L_TCH_BY | (s->t_rocker > 0) * N3L_TCH_STICK | (s->t_trigger > 0) * N3L_TCH_TRIGGER | (s->t_thumbrest > 0) * N3L_TCH_THUMBREST);
+  o->stick_v = s->rocker_v; o->stick_h = s->rocker_h; o->trigger = s->trigger_value; o->grip = s->grip_value; *battery = s->battery; return 1;
+}
+static int unit(const double *q) { double n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]; return n > 0.98 && n < 1.02; }
+static const char *touched(int bits, int hand, char *b) {
+  const char *n[5] = {hand ? "A" : "X", hand ? "B" : "Y", "stick", "trigger", "thumb rest"}; b[0] = 0;
+  for (int i = 0; i < 5; i++) if (bits >> i & 1) { if (b[0]) strcat(b, ", "); strcat(b, n[i]); }
+  return b[0] ? b : "-";
+}
+
+JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_end(JNIEnv *e, jclass c) { (void)e; (void)c; g_stop = 1; }
+JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_body(JNIEnv *e, jclass c, jboolean on) { (void)e; (void)c; g_allow_body = on; }
+JNIEXPORT jstring JNICALL Java_io_github_gmolargey_n3ldp_Link_status(JNIEnv *e, jclass c) { (void)c; char s[sizeof g_status]; pthread_mutex_lock(&g_lock); strcpy(s, g_status); pthread_mutex_unlock(&g_lock); return (*e)->NewStringUTF(e, s); }
+
+JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls; g_stop = 0; const char *bad;
+  while ((bad = load()) && !g_stop) { say(bad); for (int i = 0; i < 20 && !g_stop; i++) usleep(100000); }
+  int s = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0); struct sockaddr_in me = {.sin_family = AF_INET, .sin_port = htons(N3W_PORT)}, pc = {0};
+  int one = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one); int tos = 0xB8; setsockopt(s, IPPROTO_IP, IP_TOS, &tos, sizeof tos); // sent before downloads
+  while (!g_stop && bind(s, (struct sockaddr *)&me, sizeof me)) { say("The network port is in use. Trying again."); sleep(1); }
+
+  static struct { pico_joint j[N3W_JOINTS]; uint8_t guard[1024]; } body; n3w_data d; memset(&d, 0, sizeof d);
+  uint32_t number = 0; static n3w_pose still[N3W_JOINTS]; int64_t still_at = 0, heard = 0, slow = 0, told = 0, dp_at = 0, next = ns(); int dp = 0, on = 0, trackers = 0, calibrated = 0, has_body = 0, con[2] = {0}, battery[2] = {0}, sent = 0, rate = 0, failed = 0; int64_t rate_at = next;
+  while (!g_stop) {
+    int64_t now = ns();
+    for (int k = 0; k < 16; k++) { // who asks?
+      n3w_hello q; struct sockaddr_in a; socklen_t l = sizeof a; ssize_t n = recvfrom(s, &q, sizeof q, 0, (struct sockaddr *)&a, &l);
+      if (n < 0) break;
+      if (n != sizeof q || q.h.magic != N3W_MAGIC || q.h.version != N3W_VERSION || q.h.type != N3W_HELLO || !home_network(a.sin_addr.s_addr)) continue;
+      int same = a.sin_addr.s_addr == pc.sin_addr.s_addr; if (!same && heard && now - heard < 3000000000LL) continue; // one PC at a time
+      pc = a; number = q.h.number; heard = now;
+    }
+    if (now - slow > 500000000LL) { // twice a second: what changes rarely
+      slow = now; dp = in_dp(); if (dp) dp_at = now;
+      int32_t st[256] = {0}; if (p_status(C, st) >= 0) { con[0] = st[0] == 1; con[1] = st[12] == 1; } // PICO writes two 0x30 byte entries
+      if (p_trackers && p_state && p_body && p_start) {
+        union { pico_tracker t[3]; uint8_t room[1024]; } r; memset(&r, 0, sizeof r); int32_t w[64] = {0};
+        if (p_trackers(T, &r) == 0) { trackers = 0; for (int k = 0; k < 3; k++) trackers += r.t[k].online == 1; }
+        if (p_state(T, w) == 0) { calibrated = w[0] == 1; d.h.zero = (uint16_t)((w[0] & 15) | (w[1] & 15) << 4 | (w[2] & 15) << 8 | (w[3] & 15) << 12); }
+        // Runs only while it can be used, as it takes the trackers' battery. PICO's service ends it by itself if this app dies.
+        int want = g_allow_body && trackers > 0 && dp_at && now - dp_at < 60000000000LL;
+        if (want != on) { p_start(T, getpid(), want); on = want; if (!on) has_body = 0; }
+      }
+    }
+    int peer = heard && now - heard < 3000000000LL, busy = peer && dp;
+    d.h.magic = N3W_MAGIC; d.h.version = N3W_VERSION; d.h.type = N3W_DATA; d.h.number = number; d.flags = 0; d.trackers = (uint8_t)trackers; d.t_us = (uint64_t)now / 1000;
+    for (int h = 0; h < 2; h++) if (con[h] && read_keys(h, &d.keys[h], &battery[h])) d.flags |= h ? N3W_F_RIGHT : N3W_F_LEFT; else memset(&d.keys[h], 0, sizeof d.keys[h]);
+    if (busy) {
+      pico_pose raw, room; memset(&raw, 0, sizeof raw); memset(&room, 0, sizeof room);
+      if (p_head(T, now, &raw, &room) >= 0 && unit(room.q)) { d.flags |= N3W_F_HEAD; for (int i = 0; i < 3; i++) d.head.p[i] = (float)room.p[i]; for (int i = 0; i < 4; i++) d.head.q[i] = (float)room.q[i]; }
+      if (calibrated) d.flags |= N3W_F_CALIBRATED;
+      if (on) {
+        has_body = p_body(T, now, &body) == 0; int moved = 0;
+        for (int k = 0; has_body && k < N3W_JOINTS; k++) {
+          const pico_joint_pose *g = &body.j[k].global; if (!unit(g->q)) { has_body = 0; break; }
+          for (int i = 0; i < 3; i++) { d.joint[k].p[i] = (float)g->p[i]; if (fabs(g->p[i]) > 1e-6) moved = 1; }
+          d.joint[k].q[0] = (float)g->q[3]; for (int i = 0; i < 3; i++) d.joint[k].q[i + 1] = (float)g->q[i];
+        }
+        if (!moved) has_body = 0;
+        if (has_body) { // measured poses always tremble a little: exactly the same for a second means PICO has stopped measuring
+          if (memcmp(still, d.joint, sizeof still)) { memcpy(still, d.joint, sizeof still); still_at = now; } else if (now - still_at > 1000000000LL) has_body = 0;
+        }
+        if (has_body) d.flags |= N3W_F_BODY;
+      }
+      d.seq++; if (sendto(s, &d, d.flags & N3W_F_BODY ? sizeof d : (size_t)N3W_SHORT, 0, (struct sockaddr *)&pc, sizeof pc) > 0) sent++; else failed++;
+    }
+    if (now - rate_at > 1000000000LL) { rate = (int)(sent * 1000000000LL / (now - rate_at)); sent = 0; rate_at = now; }
+    if (now - told > 150000000LL) { // the status window
+      told = now; char b[sizeof g_status], ip[32] = "", l[64], r[64]; if (peer) inet_ntop(AF_INET, &pc.sin_addr, ip, sizeof ip);
+      snprintf(b, sizeof b, "DisplayPort mode: %s\nPC: %s%s\n\nLeft controller: %s   touching: %s\nRight controller: %s   touching: %s\n\nMotion trackers: %d connected%s", dp ? "on" : "off (nothing is sent)",
+               peer ? "found, " : "not found yet. Start SteamVR.", ip, con[0] ? "on" : "off", touched(d.keys[0].touch, 0, l), con[1] ? "on" : "off", touched(d.keys[1].touch, 1, r), trackers,
+               !trackers ? "" : !g_allow_body ? ", switched off below" : !calibrated ? ", NOT calibrated yet: use the button below" : has_body ? ", body tracking works" : dp ? ", calibrated" : ", calibrated, starts in DisplayPort mode");
+      if (busy) { size_t n = strlen(b); snprintf(b + n, sizeof b - n, "\n\nSending %d times a second%s", rate, failed ? " (some packets could not be sent)" : ""); }
+      say(b);
+    }
+    next += busy ? 10000000 : 50000000; int64_t left = next - ns(); // 100 times a second
+    if (left > 0) usleep((useconds_t)(left / 1000)); else next = ns();
+  }
+  if (on && p_start) p_start(T, getpid(), 0);
+  close(s); say("Stopped");
+}

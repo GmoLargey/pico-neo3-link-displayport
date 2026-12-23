@@ -1,5 +1,6 @@
 // Transports to the headset: the USB HID interface on the DisplayPort cable, or UDP on localhost for tests.
 #pragma once
+#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <windows.h>
 #include <hidsdi.h>
