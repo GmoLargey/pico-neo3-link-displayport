@@ -1,0 +1,8 @@
+{
+  "alwaysActivate": false,
+  "name": "n3ldp",
+  "directory": "",
+  "resourceOnly": false,
+  "redirectsDisplay": false,
+  "hmd_presence": [ "11584.*" ]
+}

@@ -1,0 +1,13 @@
+Extra buttons for SteamVR's menus (not for games):
+  hold the PICO button   recentre the view
+  hold the menu button   take a screenshot
+
+1. Copy "openvr.component.vrcompositor_pico_controller.json" to
+     Documents\steamvr\input\imports
+   Make the "imports" folder if it isn't there.
+2. Start SteamVR with the controllers on. In the small SteamVR window open the menu, then Settings > Controllers >
+   Manage Controller Bindings.
+3. Choose "VR Dashboard" at the top, click "Custom", then "Choose Another".
+4. Next to "Gmo's Pico neo 3 link DP MODE custom driver binding fixes" click "Activate".
+
+SteamVR refuses this file for games. That is normal: it only belongs to the VR Dashboard.
