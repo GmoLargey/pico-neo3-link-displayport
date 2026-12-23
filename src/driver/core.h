@@ -287,6 +287,33 @@ struct HapticHand {
   }
 };
 
+// The app's poses are in the headset's own room, the cable's may be shifted or turned against it (floor height, a view that was recentred). The
+// head is in both, so it shows the difference: a turn about the vertical and a shift. Only a calm head counts, as the two are not from the same instant.
+struct RoomMatch {
+  bool ready = false; int off = 0; double yaw = 0, t = -1; V3 shift;
+  static double wrap(double a) { return std::remainder(a, 6.283185307179586); }
+  static Q turn(double a) { return {std::cos(a / 2), 0, std::sin(a / 2), 0}; }
+  Pose apply(Pose s) const { Q r = turn(yaw); s.p = rotate(r, s.p) + shift; s.q = r * s.q; return s; }
+  bool add(const Pose &app, const Pose &cable, double now) { // true if it jumped to a new place
+    Q d = cable.q * conj(app.q); double y = wrap(2 * std::atan2(d.y, d.w)); V3 m = cable.p - rotate(turn(y), app.p);
+    bool away = !ready || std::fabs(wrap(y - yaw)) > 0.12 || len(cable.p - apply(app).p) > 0.12;
+    if (away) { if (ready && ++off < 30) return false; bool was = ready; yaw = y; shift = m; t = now; off = 0; ready = true; return was || true; }
+    off = 0; double k = 1 - std::exp(-std::clamp(now - t, 0.0, 0.1) / 1.0); t = now; yaw = wrap(yaw + wrap(y - yaw) * k);
+    V3 e = cable.p - rotate(turn(yaw), app.p); shift = shift + (e - shift) * k; return false;
+  }
+};
+
+// A joint of the tracked body: PICO gives no speeds, SteamVR needs them to draw it where it is now and not where it was.
+struct BodyPoint {
+  double t = -1; Pose s;
+  Pose push(double now, V3 p, Q q) {
+    double dt = now - t; if (t > 0 && dt <= 0.0005) return s;
+    if (t < 0 || dt > 0.15 || len(p - s.p) > 0.5) s.v = s.w = {}; // start, a gap or a jump
+    else { double k = 1 - std::exp(-dt / 0.04); V3 v = (p - s.p) * (1 / dt), w = rotvec(conj(s.q) * q) * (1 / dt); s.v = s.v + (v - s.v) * k; s.w = s.w + (w - s.w) * k; }
+    s.p = p; s.q = q; t = now; return s;
+  }
+};
+
 // n3ldp.ini: "key = value" lines, '#' or ';' comments, sections ignored.
 struct Config {
   std::map<std::string, std::string> kv;

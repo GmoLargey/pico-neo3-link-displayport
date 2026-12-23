@@ -19,8 +19,8 @@ struct DriverPose_t {
 };
 static_assert(sizeof(DriverPose_t) == 0x118);
 enum { TrackingResult_Running_OK = 200, TrackingResult_Running_OutOfRange = 201 };
-enum { TrackedDeviceClass_HMD = 1, TrackedDeviceClass_Controller = 2 };
-enum { TrackedControllerRole_LeftHand = 1, TrackedControllerRole_RightHand = 2 };
+enum { TrackedDeviceClass_HMD = 1, TrackedDeviceClass_Controller = 2, TrackedDeviceClass_GenericTracker = 3 };
+enum { TrackedControllerRole_LeftHand = 1, TrackedControllerRole_RightHand = 2, TrackedControllerRole_OptOut = 3 };
 enum { VRInitError_None = 0, VRInitError_Init_InterfaceNotFound = 105, VRInitError_Init_HmdNotFound = 108 };
 enum { VREvent_LensDistortionChanged = 110, VREvent_SceneApplicationChanged = 404, VREvent_Input_HapticVibration = 1700 };
 
@@ -48,6 +48,18 @@ static_assert(sizeof(VRBoneTransform_t) == 32);
 
 struct IVRDriverContext { virtual void *GetGenericInterface(const char *, int32_t *err = nullptr) = 0; virtual uint64_t GetDriverHandle() = 0; };
 struct IVRDriverLog { static constexpr auto Version = "IVRDriverLog_001"; virtual void Log(const char *) = 0; };
+struct IVRSettings {
+  static constexpr auto Version = "IVRSettings_003";
+  virtual const char *GetSettingsErrorNameFromEnum(int32_t) = 0;
+  virtual void SetBool(const char *section, const char *key, bool, int32_t *err = nullptr) = 0;
+  virtual void SetInt32(const char *section, const char *key, int32_t, int32_t *err = nullptr) = 0;
+  virtual void SetFloat(const char *section, const char *key, float, int32_t *err = nullptr) = 0;
+  virtual void SetString(const char *section, const char *key, const char *, int32_t *err = nullptr) = 0;
+  virtual bool GetBool(const char *section, const char *key, int32_t *err = nullptr) = 0;
+  virtual int32_t GetInt32(const char *section, const char *key, int32_t *err = nullptr) = 0;
+  virtual float GetFloat(const char *section, const char *key, int32_t *err = nullptr) = 0;
+  virtual void GetString(const char *section, const char *key, char *, uint32_t, int32_t *err = nullptr) = 0;
+};
 struct IVRProperties {
   static constexpr auto Version = "IVRProperties_001";
   virtual int32_t ReadPropertyBatch(PropertyContainerHandle_t, void *, uint32_t) = 0;

@@ -1,6 +1,6 @@
 id=n3ldp
 name=Neo 3 Link DisplayPort helper
-version=1.0.0-beta.2
-versionCode=2
+version=1.0.0-beta.3
+versionCode=3
 author=GmoLargey
 description=Sends the controllers' touch sensors and timestamped tracking to the PC over the DisplayPort cable.

@@ -21,6 +21,13 @@ static void full(HWND h, bool on) {
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
   if (m == WM_SIZE) g_size = true;
+  if (m == WM_SIZING) { // the picture is square, so the window stays square while it is dragged
+    RECT *r = (RECT *)l, c, o; GetWindowRect(h, &o); GetClientRect(h, &c); int dx = o.right - o.left - c.right, dy = o.bottom - o.top - c.bottom, a = r->right - r->left - dx, b = r->bottom - r->top - dy;
+    int n = std::max(200, w == WMSZ_LEFT || w == WMSZ_RIGHT ? a : w == WMSZ_TOP || w == WMSZ_BOTTOM ? b : std::max(a, b));
+    if (w == WMSZ_LEFT || w == WMSZ_TOPLEFT || w == WMSZ_BOTTOMLEFT) r->left = r->right - n - dx; else r->right = r->left + n + dx;
+    if (w == WMSZ_TOP || w == WMSZ_TOPLEFT || w == WMSZ_TOPRIGHT) r->top = r->bottom - n - dy; else r->bottom = r->top + n + dy;
+    return TRUE;
+  }
   if (m == WM_LBUTTONUP) g_eye ^= 1;
   if (m == WM_LBUTTONDBLCLK) full(h, !g_full);
   if (m == WM_KEYDOWN && w == VK_ESCAPE) full(h, false);
@@ -33,7 +40,7 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
   WNDCLASSW c{}; c.style = CS_DBLCLKS; c.lpfnWndProc = proc; c.hInstance = in; c.hCursor = LoadCursor(0, IDC_ARROW); c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); c.lpszClassName = L"n3ldp_mirror"; RegisterClassW(&c);
   HWND h = CreateWindowW(c.lpszClassName, L"Neo 3 Link mirror - waiting for SteamVR", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 916, 939, 0, 0, in, 0);
   ID3D11Device *d = 0; ID3D11DeviceContext *x = 0; IDXGISwapChain *sc = 0; ID3D11RenderTargetView *rt = 0; ID3D11VertexShader *vs = 0; ID3D11PixelShader *ps = 0; ID3D11SamplerState *sm = 0; ID3D11Buffer *cb = 0;
-  DXGI_SWAP_CHAIN_DESC s{}; s.BufferCount = 2; s.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; s.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; s.OutputWindow = h; s.SampleDesc.Count = 1; s.Windowed = TRUE; s.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+  DXGI_SWAP_CHAIN_DESC s{}; s.BufferCount = 2; s.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; s.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; s.OutputWindow = h; s.SampleDesc.Count = 1; s.Windowed = TRUE; s.SwapEffect = DXGI_SWAP_EFFECT_DISCARD; // not a flip mode: OBS's window capture (BitBlt, what "Automatic" picks) sees only black then
   if (FAILED(D3D11CreateDeviceAndSwapChain(0, D3D_DRIVER_TYPE_HARDWARE, 0, 0, 0, 0, D3D11_SDK_VERSION, &s, &sc, &d, 0, &x))) return 2;
   const char *src = "cbuffer C{float2 k;float g;};Texture2D t;SamplerState s;struct V{float4 p:SV_Position;float2 u:T;};V v(uint i:SV_VertexID){V o;float2 q=float2(i&1,i>>1);o.u=(q*2-1)*k*.5+.5;o.p=float4(q.x*2-1,1-q.y*2,0,1);return o;}"
                     "float4 f(V i):SV_Target{float3 c=t.Sample(s,i.u).rgb;if(g>0)c=c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;return float4(any(abs(i.u-.5)>.5)?0:c,1);}";
@@ -58,9 +65,9 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
     if (sys && shown != g_eye) { shown = g_eye; SetWindowTextW(h, g_eye ? L"Neo 3 Link mirror - right eye" : L"Neo 3 Link mirror - left eye"); }
     if (g_size) { g_size = false; RECT r; GetClientRect(h, &r); W = std::max<LONG>(r.right, 1); H = std::max<LONG>(r.bottom, 1); if (rt) rt->Release(), rt = 0; x->ClearState(); sc->ResizeBuffers(0, W, H, DXGI_FORMAT_UNKNOWN, 0); ID3D11Texture2D *t; sc->GetBuffer(0, IID_PPV_ARGS(&t)); d->CreateRenderTargetView(t, 0, &rt); t->Release(); }
     float black[4]{}; x->ClearRenderTargetView(rt, black);
-    if (view[g_eye]) { // the field of view is square: fill the window, cutting the longer side, never stretching
-      float k[4] = {W >= H ? 1.f : (float)W / H, W >= H ? (float)H / W : 1.f, gamma, 0}; x->UpdateSubresource(cb, 0, 0, k, 0, 0);
-      D3D11_VIEWPORT vp{0, 0, (float)W, (float)H, 0, 1}; x->RSSetViewports(1, &vp); x->OMSetRenderTargets(1, &rt, 0); x->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    if (view[g_eye]) { // the field of view is square: always all of it, as large as fits, black beside it
+      float k[4] = {1, 1, gamma, 0}, n = (float)std::min(W, H); x->UpdateSubresource(cb, 0, 0, k, 0, 0);
+      D3D11_VIEWPORT vp{(float)(int)((W - n) / 2), (float)(int)((H - n) / 2), n, n, 0, 1}; x->RSSetViewports(1, &vp); x->OMSetRenderTargets(1, &rt, 0); x->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
       x->VSSetShader(vs, 0, 0); x->PSSetShader(ps, 0, 0); x->VSSetConstantBuffers(0, 1, &cb); x->PSSetConstantBuffers(0, 1, &cb); x->PSSetSamplers(0, 1, &sm); x->PSSetShaderResources(0, 1, &view[g_eye]); x->Draw(4, 0);
       ID3D11ShaderResourceView *none = 0; x->PSSetShaderResources(0, 1, &none);
     }
