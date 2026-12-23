@@ -3,6 +3,7 @@ param([string]$PicoLink = "${env:ProgramFiles(x86)}\PICO Link", [string]$Target 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\files.ps1"
 if (Get-Process vrserver -ErrorAction SilentlyContinue) { throw 'Close SteamVR first.' }
+if (Get-Process n3ldp_hidden, n3ldp_mirror -ErrorAction SilentlyContinue) { throw 'Close the "Adjust hidden area" and mirror windows first.' } # their files could not be replaced
 if (-not (Test-Path "$PicoLink\driver\resources")) { throw "PICO Link was not found in '$PicoLink'. Install PICO Link first, in the folder it suggests, then start this installer again. (Installed elsewhere? Run pc\install.ps1 -PicoLink 'its folder'.)" }
 $reg = if ($env:VR_PATHREG_OVERRIDE) { $env:VR_PATHREG_OVERRIDE } else { "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath" }
 if (-not (Test-Path $reg)) { throw 'SteamVR has not been set up for this Windows user yet: start it once, then run this again.' }

@@ -22,6 +22,13 @@ SETTINGS
   %LOCALAPPDATA%\n3ldp\n3ldp.ini   (paste this into the Start menu)
   World moves WITH your head: raise vsyncToPhotonsMs. AGAINST your head: lower it.
 
+  Faster games: start SteamVR, double-click "Adjust hidden area" and follow the window.
+  Games that support it then skip the corners you can't see. Off until you set it.
+
+UPDATE FROM AN EARLIER BETA
+  Close SteamVR and the mirror window, then double-click "2 - Install on PC".
+  Your settings are kept.
+
 REMOVE
   Close SteamVR, then double-click "Uninstall from PC" and "Uninstall from headset".
 

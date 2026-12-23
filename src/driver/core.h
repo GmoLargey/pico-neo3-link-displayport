@@ -7,6 +7,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <vector>
 #include "../common/n3ldp_protocol.h"
 #include "predictor_table.h"
 #include "predictor_ctl_table.h"
@@ -144,6 +145,32 @@ inline void distort(const Optics &o, int eye, float u, float v, float rgb[3][2])
   double s[3] = {(0.997106 - 0.007057 * r - 0.007586 * q) * g, g, (1.0062 + 0.01459 * r + 0.01529 * q) * g};
   for (int c = 0; c < 3; c++) { rgb[c][0] = (float)(0.5 * (1 + X * s[c] / kImageTan)); rgb[c][1] = (float)(0.5 * (1 + Y * s[c] / kImageTan)); }
 }
+
+// The part of each eye's picture outside a circle, which games may leave undrawn (SteamVR's "hidden area mesh"). size: radius of the
+// circle in half widths of the picture: 1 touches the edges, 1.414 the corners. type 0: triangles over the hidden part, 1: over the
+// visible part, 2: outline of the visible part. The picture runs from 0 to 1 both ways. Empty if nothing is hidden.
+constexpr double kMaskMin = 0.8, kMaskOff = 1.41;
+struct V2 { float x, y; };
+inline std::vector<V2> hiddenArea(int type, double size) {
+  std::vector<V2> out; if (!(size > 0) || size >= kMaskOff) return out;
+  constexpr double kPi = 3.14159265358979; size = std::max(size, kMaskMin); constexpr int N = 128, E = N / 8; V2 in[N + 1], edge[N + 1];
+  // One eighth of the turn, mirrored to all: with a point exactly where the circle leaves the picture's edge, and one on the corner.
+  const double cross = size > 1 ? std::acos(1 / size) : 0; const int at = size > 1 ? std::clamp((int)std::lround(cross / (kPi / 4) * E), 1, E - 1) : 0;
+  auto eighth = [&](int j) { return at && j <= at ? cross * j / at : cross + (kPi / 4 - cross) * (j - at) / (E - at); };
+  for (int i = 0; i <= N; i++) {
+    int j = i % (2 * E); double a = kPi / 2 * (i / (2 * E)) + (j <= E ? eighth(j) : kPi / 2 - eighth(2 * E - j)), x = std::cos(a), y = std::sin(a), q = 1 / std::max(std::fabs(x), std::fabs(y));
+    double r = std::min(size / std::cos((kPi / 4 - cross) / (E - at) / 2), q); // the straight pieces stay outside the circle
+    in[i] = {(float)(0.5 + 0.5 * r * x), (float)(0.5 + 0.5 * r * y)}; edge[i] = {(float)(0.5 + 0.5 * q * x), (float)(0.5 + 0.5 * q * y)};
+  }
+  auto same = [](V2 a, V2 b) { return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) < 1e-6f; };
+  for (int i = 0; i < N; i++) {
+    if (type == 2) out.push_back(in[i]);
+    else if (type == 1) out.insert(out.end(), {{0.5f, 0.5f}, in[i], in[i + 1]});
+    else { if (!same(in[i], edge[i])) out.insert(out.end(), {in[i], edge[i], edge[i + 1]}); if (!same(in[i + 1], edge[i + 1])) out.insert(out.end(), {in[i], edge[i + 1], in[i + 1]}); }
+  }
+  return out;
+}
+inline double area(const std::vector<V2> &t) { double s = 0; for (size_t i = 0; i + 2 < t.size(); i += 3) s += std::fabs((t[i + 1].x - t[i].x) * (double)(t[i + 2].y - t[i].y) - (t[i + 2].x - t[i].x) * (double)(t[i + 1].y - t[i].y)) / 2; return s; }
 
 // PICO's head position is for one point of the headset, its linear velocity for another (the motion sensor, about 8 cm away;
 // measured with src/tests/lever.py). Used as it is, every turn of the head makes SteamVR predict a sideways movement that never
