@@ -3,6 +3,7 @@ param([string]$PicoLink = "${env:ProgramFiles(x86)}\PICO Link", [string]$Target 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\files.ps1"
 if (Get-Process vrserver -ErrorAction SilentlyContinue) { throw 'Close SteamVR first.' }
+if (Get-Process n3ldp_hidden, n3ldp_mirror -ErrorAction SilentlyContinue) { throw 'Close the "Adjust hidden area" and mirror windows first.' } # their files could not be replaced
 $reg = if ($env:VR_PATHREG_OVERRIDE) { $env:VR_PATHREG_OVERRIDE } else { "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath" }
 $paths = Get-Content $reg -Raw -Encoding UTF8 | ConvertFrom-Json
 $tool = $paths.runtime | ForEach-Object { "$_\bin\win64\vrpathreg.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1

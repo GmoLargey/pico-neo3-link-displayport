@@ -30,7 +30,7 @@ std::wstring moduleDir() {
 }
 
 struct Settings {
-  bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain;
+  bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain, mask;
   V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
@@ -44,10 +44,12 @@ struct Settings {
     s.sensor = {c.num("sensorX", -0.057), c.num("sensorY", -0.014), c.num("sensorZ", -0.057)}; s.winW = (int)c.num("testWindowWidth", 0); s.winH = (int)c.num("testWindowHeight", 0);
     s.ctrlOff[0] = {c.num("controllerX", -0.003), c.num("controllerY", -0.03), c.num("controllerZ", -0.045)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 1) != 0;
     s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
+    s.mask = c.num("hiddenAreaSize", 0) / 100; s.mask = s.mask <= 0 || s.mask >= kMaskOff ? 0 : std::max(s.mask, kMaskMin);
     return s;
   }
 };
 double g_startLatency = 0.011; // panel latency SteamVR was told at start. It reads it once, so later changes are made by shifting the time of the poses
+std::atomic<double> g_maskTool{-9}; std::atomic<bool> g_maskChanged{false}; // when the "adjust hidden area" window last asked; its value is not in the settings file yet
 std::mutex g_cfgLock; Settings g_cfg; // copied out under the lock by every user
 Settings cfg() { std::lock_guard l(g_cfgLock); return g_cfg; }
 
@@ -61,6 +63,7 @@ void setB(uint64_t c, vr::Prop p, bool v) { setProp(c, p, v, 4); }
 void setS(uint64_t c, vr::Prop p, const std::string &v) {
   vr::PropertyWrite_t w{}; w.prop = p; w.pvBuffer = (void *)v.c_str(); w.unBufferSize = (uint32_t)v.size() + 1; w.unTag = 5; g_props->WritePropertyBatch(c, &w, 1);
 }
+void setMask(double v) { std::lock_guard l(g_cfgLock); v = v <= 0 || v >= kMaskOff ? 0 : std::max(v, kMaskMin); if (v != g_cfg.mask) g_cfg.mask = v, g_maskChanged = true; } // at either end the stick no longer changes anything: nothing to save
 
 vr::DriverPose_t blankPose(bool connected) {
   vr::DriverPose_t p{}; p.qWorldFromDriverRotation.w = p.qDriverFromHeadRotation.w = p.qRotation.w = 1;
@@ -102,7 +105,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     for (int k = 0; k < 8; k++) setS(c, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + k), std::string("{n3ldp}/icons/headset_") + st[k] + ".png");
     // Without this SteamVR switches the picture off as soon as the head is held still for a few seconds.
     g_input->CreateBooleanComponent(c, "/proximity", &worn_); g_input->UpdateBooleanComponent(worn_, wornNow_, 0);
-    id = i; applyIpd(); return 0;
+    id = i; applyIpd(); applyMask(cfg().mask); return 0;
   }
   uint64_t worn_ = 0; std::atomic<bool> wornNow_{true}; // worn until the headset says otherwise
   void worn(bool on) { if (wornNow_.exchange(on) != on) { logf(on ? "headset put on" : "headset taken off"); if (id != ~0u) g_input->UpdateBooleanComponent(worn_, on, 0); } }
@@ -112,10 +115,23 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     vr::HmdMatrix34_t l{{{1, 0, 0, -ipd / 2}, {0, 1, 0, 0}, {0, 0, 1, 0}}}, r = l; r.m[0][3] = ipd / 2;
     g_host->SetDisplayEyeToHead(id, l, r);
   }
+  double maskShown = 0;
+  void applyMask(double size) { // games read it when they start, some while they run
+    if (size == maskShown) return; maskShown = size;
+    for (int t = 0; t < 3; t++) for (int e = 0; e < 2; e++) {
+      auto m = hiddenArea(t, size); vr::PropertyWrite_t w{}; w.prop = (vr::Prop)(vr::Prop_DisplayHiddenArea_Start + 2 * t + e); w.unTag = 30;
+      if (m.empty()) w.writeType = 1; else w.pvBuffer = m.data(), w.unBufferSize = (uint32_t)(m.size() * sizeof m[0]); // 1: take it away again
+      if (int32_t r = g_props->WritePropertyBatch(c, &w, 1)) logf("SteamVR refused the hidden area mesh (%d)", r);
+    }
+    logf("hidden area %.0f, %.1f%% of the picture need not be drawn", size * 100, 100 * area(hiddenArea(0, size)));
+  }
   void Deactivate() override { id = ~0u; }
   void EnterStandby() override {}
   void *GetComponent(const char *n) override { return !strcmp(n, vr::IVRDisplayComponent::Version) ? static_cast<vr::IVRDisplayComponent *>(this) : nullptr; }
-  void DebugRequest(const char *, char *b, uint32_t n) override { if (n) b[0] = 0; }
+  void DebugRequest(const char *q, char *b, uint32_t n) override { // the "adjust hidden area" window: "hidden_area" asks for the size, "hidden_area 112.5" sets it
+    if (n) b[0] = 0;
+    if (q && !strncmp(q, "hidden_area", 11)) { g_maskTool = nowSeconds(); if (q[11] == ' ') setMask(atof(q + 12) / 100); snprintf(b, n, "%.2f", cfg().mask * 100); }
+  }
   vr::DriverPose_t GetPose() override { std::lock_guard l(lock); return last; }
   void submit(const vr::DriverPose_t &p) {
     { std::lock_guard l(lock); last = p; }
@@ -286,8 +302,16 @@ private:
   // tuneWithControllers = 1: hold both grips and push the right stick up or down to change the panel latency by 1 ms.
   // A pulse on the right hand means raised, on the left lowered. Letting go of the grips saves it.
   bool tuning_ = false, pushed_ = false, changed_ = false;
+  // While the "adjust hidden area" window is open the same grip and stick change the hidden area instead, smoothly.
+  double maskAt_ = 0;
   void tune(const n3l_xhead &x, const Keys &right) {
-    bool both = cfg().tune && x.keys[0].grip > 200 && x.keys[1].grip > 200;
+    bool both = x.keys[0].grip > 200 && x.keys[1].grip > 200; double now = nowSeconds();
+    if (now - g_maskTool < 1) {
+      double dt = std::min(now - maskAt_, 0.05), m = cfg().mask; maskAt_ = now; tuning_ = changed_ = pushed_ = false;
+      if (both && std::fabs(right.y) > 0.25) setMask((m > 0 ? m : kMaskOff) + right.y * 0.12 * dt);
+      return;
+    }
+    both = both && cfg().tune;
     if (!both) { if (tuning_ && changed_) saveLatency = true; tuning_ = changed_ = pushed_ = false; return; }
     tuning_ = true; double y = right.y;
     if (std::fabs(y) < 0.3) pushed_ = false;
@@ -386,7 +410,7 @@ private:
 
 // ---------------------------------------------------------------- provider
 class Provider : public vr::IServerTrackedDeviceProvider {
-  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}; int battery_[2]{-1, -1}; HMODULE dist_ = nullptr;
+  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0; HMODULE dist_ = nullptr;
 
   bool loadIni() { // true if it changed
     WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &a);
@@ -394,9 +418,9 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     iniTime_ = a.ftLastWriteTime; std::ifstream f(ini_, std::ios::binary); std::stringstream t; t << f.rdbuf();
     Config c; c.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(c); return true;
   }
-  void saveLatency() { // rewrites the one line, keeps the rest of the file
+  void save(const std::string &key, double value) { // rewrites the one line, keeps the rest of the file
     std::string t; { std::ifstream f(ini_, std::ios::binary); std::stringstream b; b << f.rdbuf(); t = b.str(); } if (t.empty()) return;
-    char v[32]; snprintf(v, sizeof v, "vsyncToPhotonsMs = %.1f", cfg().vsyncToPhotons * 1000); size_t a = t.rfind("\nvsyncToPhotonsMs"), e;
+    char v[64]; snprintf(v, sizeof v, "%s = %.1f", key.c_str(), value); size_t a = t.rfind("\n" + key + " "), e;
     if (a == std::string::npos) t += std::string("\n") + v + "\n"; else { a++; e = t.find_first_of("\r\n", a); t.replace(a, (e == std::string::npos ? t.size() : e) - a, v); }
     { std::ofstream f(ini_, std::ios::binary | std::ios::trunc); f << t; }
     WIN32_FILE_ATTRIBUTE_DATA d{}; if (GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &d)) iniTime_ = d.ftLastWriteTime; // not an edit: reloading it would undo pushes made since
@@ -460,7 +484,9 @@ public:
       int b = s_->battery[h]; if (s_->ctrl[h].c && b >= 0 && b != battery_[h]) { battery_[h] = b; setF(s_->ctrl[h].c, vr::Prop_DeviceBatteryPercentage, b / 100.f); }
     }
     double now = nowSeconds();
-    if (now > nextCheck_) { nextCheck_ = now + 1; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); if (s_->saveLatency.exchange(false)) saveLatency(); }
+    if (now > nextCheck_) { nextCheck_ = now + 1; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); }
+    double m = cfg().mask; if (m != mask_) mask_ = m, maskAt_ = now; // SteamVR gets the mesh once the size has rested for a moment
+    if (now - maskAt_ > 0.4) { s_->hmd.applyMask(m); if (g_maskChanged.exchange(false)) save("hiddenAreaSize", m * 100); }
   }
   bool ShouldBlockStandbyMode() override { return false; }
   void EnterStandby() override {}

@@ -7,9 +7,7 @@
 #include <d3dcompiler.h>
 #include <dxgi1_3.h>
 #include <algorithm>
-#include <fstream>
-#include <sstream>
-#include <string>
+#include "runtime.h"
 #pragma comment(lib, "d3d11")
 #pragma comment(lib, "d3dcompiler")
 #pragma comment(lib, "user32")
@@ -27,16 +25,6 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   if (m == WM_LBUTTONDBLCLK) full(h, !g_full);
   if (m == WM_KEYDOWN && w == VK_ESCAPE) full(h, false);
   return DefWindowProcW(h, m, w, l);
-}
-static std::wstring runtimeDir() { // first runtime in openvrpaths.vrpath that has openvr_api.dll
-  wchar_t p[1024]; std::wstring f; if (GetEnvironmentVariableW(L"VR_PATHREG_OVERRIDE", p, 1024)) f = p; else { GetEnvironmentVariableW(L"LOCALAPPDATA", p, 1024); f = std::wstring(p) + L"\\openvr\\openvrpaths.vrpath"; }
-  std::ifstream i(f, std::ios::binary); std::stringstream s; s << i.rdbuf(); std::string t = s.str(); size_t a = t.find("\"runtime\""), e = t.find(']', a);
-  for (a = a == std::string::npos ? a : t.find('[', a); a != std::string::npos && a < e;) {
-    a = t.find('"', a); if (a == std::string::npos || a > e) break; std::string v; for (a++; a < t.size() && t[a] != '"'; a++) { if (t[a] == '\\') a++; v += t[a]; } a++;
-    int n = MultiByteToWideChar(CP_UTF8, 0, v.c_str(), -1, 0, 0); std::wstring w(n, 0); MultiByteToWideChar(CP_UTF8, 0, v.c_str(), -1, w.data(), n); w.resize(n - 1); w += L"\\bin\\win64\\openvr_api.dll";
-    if (GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES) return w;
-  }
-  return L"";
 }
 int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

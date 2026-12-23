@@ -33,7 +33,8 @@ enum Prop : int32_t {
   Prop_SecondsFromVsyncToPhotons = 2001, Prop_DisplayFrequency = 2002, Prop_UserIpdMeters = 2003,
   Prop_CurrentUniverseId = 2004, Prop_IsOnDesktop = 2007, Prop_EdidVendorID = 2011, Prop_UserHeadToEyeDepthMeters = 2026,
   Prop_DisplayDebugMode = 2044, Prop_DriverProvidedChaperonePath = 2048,
-  Prop_ControllerRoleHint = 3007, Prop_NamedIconPathDeviceOff = 5001, Prop_ControllerType = 7000 };
+  Prop_ControllerRoleHint = 3007, Prop_NamedIconPathDeviceOff = 5001, Prop_DisplayHiddenArea_Start = 5100, // + 2 * mesh type + eye
+  Prop_ControllerType = 7000 };
 
 typedef uint64_t PropertyContainerHandle_t, VRInputComponentHandle_t;
 struct PropertyWrite_t { Prop prop; int32_t writeType, eSetError; void *pvBuffer; uint32_t unBufferSize, unTag; int32_t eError; };

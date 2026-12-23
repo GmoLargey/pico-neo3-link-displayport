@@ -72,6 +72,17 @@ Change it by 1 at a time and save. It takes effect about a second later, with St
 
 **Tuning inside VR:** set `tuneWithControllers = 1`. Then hold both grips and push the right stick up or down, 1 ms per push. Set it back to 0 afterwards, because games see those inputs too.
 
+### Faster games: skip the corners you can't see
+
+Games draw the corners of the picture even if you can't see them through the lenses. You can tell them not to:
+
+1. Start SteamVR and double-click **`Adjust hidden area`**.
+2. Put the headset on. Hold both grips and push the right stick **down** until you just see a green ring.
+3. Push it **up** until the ring is gone, also when you look around with your eyes. It saves by itself.
+4. Close the window and restart your game. Compare frame times only after that, because drawing the ring takes graphics time itself.
+
+This helps only in games that support it. It's off until you set it. In SteamVR, set the resolution to **Custom**: on **Auto**, SteamVR may use the gain for a higher resolution instead of a higher frame rate.
+
 ## Something wrong?
 
 | What you see | What to do |
@@ -82,6 +93,7 @@ Change it by 1 at a time and save. It takes effect about a second later, with St
 | It worked, and then touch or tracking went back to how it was | Opening PICO Link can put its own driver back. Close SteamVR and run `2 - Install on PC` again. Your settings are kept. |
 | No touch at all, but the picture is fine | The helper isn't running. Restart the headset, then try step 1 again. |
 | A **thumb stays down** in games | The controller's thumb rest sensor is stuck. Take the battery out for 10 seconds and put it back. The driver also ignores a stuck sensor once you've used the stick. |
+| Black or odd corners in a game | The hidden area is set too small. Start `Adjust hidden area` and push the right stick up, or set `hiddenAreaSize = 0`. |
 | SteamVR's own mirror looks squeezed | A driver can't fix that window. Use `Open mirror window` instead. |
 
 Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` from `C:\Program Files (x86)\Steam\logs\vrserver.txt`. That log also contains your Windows user name and folder names, so please copy only those lines.
@@ -124,7 +136,7 @@ Pico Neo 3 Link, system 5.13.7.0, rooted with Magisk · PICO Link 1.2.9.1 · Win
 | `src/driver` | the SteamVR driver (C++) |
 | `src/headset` | the headset helper (C) |
 | `src/common` | the packet format both share |
-| `src/mirror` | the mirror window |
+| `src/mirror` | the mirror window and the hidden area window |
 | `package` | what's in the download |
 
 `tools/build.sh` builds everything from Git Bash, with Visual Studio 2022 and the Android NDK. Set your paths in `tools/env.sh`.

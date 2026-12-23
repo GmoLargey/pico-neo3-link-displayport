@@ -12,4 +12,5 @@ cp build/pc/driver_n3ldp.dll package/pc/n3ldp/bin/win64/
 cp build/hmd/n3ldpd package/headset/module/
 
 "$CL_EXE" /nologo /std:c++20 /O2 /EHsc /MT /W3 /Fobuild/pc/ /Febuild/pc/n3ldp_mirror.exe src/mirror/mirror.cpp /link /SUBSYSTEM:WINDOWS | { grep -E "error|warning" || true; }
-cp build/pc/n3ldp_mirror.exe package/pc/n3ldp/bin/win64/
+"$CL_EXE" /nologo /std:c++20 /O2 /EHsc /MT /W3 /Fobuild/pc/ /Febuild/pc/n3ldp_hidden.exe src/mirror/hidden.cpp /link /SUBSYSTEM:WINDOWS | { grep -E "error|warning" || true; }
+cp build/pc/n3ldp_mirror.exe build/pc/n3ldp_hidden.exe package/pc/n3ldp/bin/win64/
