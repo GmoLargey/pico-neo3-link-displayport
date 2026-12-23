@@ -1,0 +1,475 @@
+// n3ldp - SteamVR driver for the PICO Neo 3 Link over DisplayPort.
+//
+// The panel is driven by SteamVR's compositor in its own direct mode (this driver only describes the
+// display), so no frame ever passes through this code. All it does per packet is decode 64 bytes and
+// hand SteamVR a pose, with the time the pose was really sampled.
+#include "link.h"
+#include "core.h"
+#include "openvr_min.h"
+#include "hand_poses.h"
+#include <atomic>
+#include <condition_variable>
+#include <cstdarg>
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <thread>
+
+using namespace n3l;
+namespace {
+vr::IVRDriverContext *g_ctx; vr::IVRServerDriverHost *g_host; vr::IVRProperties *g_props; vr::IVRDriverInput *g_input; vr::IVRDriverLog *g_log;
+void logf(const char *f, ...) {
+  char b[512]; va_list a; va_start(a, f); vsnprintf(b, sizeof b - 1, f, a); va_end(a); // SteamVR puts the driver name in front
+  strcat_s(b, "\n"); if (g_log) g_log->Log(b);
+}
+std::wstring moduleDir() {
+  HMODULE m; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&moduleDir, &m);
+  wchar_t p[MAX_PATH]; GetModuleFileNameW(m, p, MAX_PATH); std::wstring s = p; return s.substr(0, s.find_last_of(L'\\'));
+}
+
+struct Settings {
+  bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain;
+  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
+  static Settings from(const Config &c) {
+    Settings s;
+    s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 20), 0.0, 40.0) / 1000; s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000;
+    s.tune = c.num("tuneWithControllers", 0) != 0; s.vsyncToPhotons = c.num("vsyncToPhotonsMs", 11) / 1000; s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
+    s.headPrediction = c.num("headPrediction", 1); s.ctrlPrediction = c.num("controllerPrediction", 1); s.stickDeadzone = c.num("stickDeadzone", 0.04);
+    s.ipd = c.num("ipdMm", 0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 2.5); s.frequency = c.num("displayFrequency", 90);
+    s.fov = std::clamp(c.num("fovDegrees", 94), 60.0, 120.0); s.minHaptic = c.num("minHapticMs", 100) / 1000; s.hapticGap = std::clamp(c.num("hapticGapMs", 30), 0.0, 100.0) / 1000; s.minStrength = c.num("minHapticStrength", 0.3); s.hapticGain = c.num("hapticStrength", 1);
+    // Left hand; mirrored for the right. PICO's driver has one grip for the empty void and another while a game runs.
+    s.ctrlRot[0] = {c.num("controllerPitch", 23), c.num("controllerYaw", 6), c.num("controllerRoll", -5)}; s.ctrlRot[1] = {c.num("gamePitch", 24), c.num("gameYaw", 1), c.num("gameRoll", 4)};
+    s.sensor = {c.num("sensorX", -0.057), c.num("sensorY", -0.014), c.num("sensorZ", -0.057)}; s.winW = (int)c.num("testWindowWidth", 0); s.winH = (int)c.num("testWindowHeight", 0);
+    s.ctrlOff[0] = {c.num("controllerX", -0.003), c.num("controllerY", -0.03), c.num("controllerZ", -0.045)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 1) != 0;
+    s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
+    return s;
+  }
+};
+double g_startLatency = 0.011; // panel latency SteamVR was told at start. It reads it once, so later changes are made by shifting the time of the poses
+std::mutex g_cfgLock; Settings g_cfg; // copied out under the lock by every user
+Settings cfg() { std::lock_guard l(g_cfgLock); return g_cfg; }
+
+template <class T> int32_t setProp(uint64_t c, vr::Prop p, T v, uint32_t tag) {
+  vr::PropertyWrite_t w{}; w.prop = p; w.pvBuffer = &v; w.unBufferSize = sizeof v; w.unTag = tag; return g_props->WritePropertyBatch(c, &w, 1);
+}
+void setF(uint64_t c, vr::Prop p, float v) { setProp(c, p, v, 1); }
+void setI(uint64_t c, vr::Prop p, int32_t v) { setProp(c, p, v, 2); }
+void setU(uint64_t c, vr::Prop p, uint64_t v) { setProp(c, p, v, 3); }
+void setB(uint64_t c, vr::Prop p, bool v) { setProp(c, p, v, 4); }
+void setS(uint64_t c, vr::Prop p, const std::string &v) {
+  vr::PropertyWrite_t w{}; w.prop = p; w.pvBuffer = (void *)v.c_str(); w.unBufferSize = (uint32_t)v.size() + 1; w.unTag = 5; g_props->WritePropertyBatch(c, &w, 1);
+}
+
+vr::DriverPose_t blankPose(bool connected) {
+  vr::DriverPose_t p{}; p.qWorldFromDriverRotation.w = p.qDriverFromHeadRotation.w = p.qRotation.w = 1;
+  p.result = connected ? vr::TrackingResult_Running_OutOfRange : vr::TrackingResult_Running_OK; p.deviceIsConnected = connected; return p;
+}
+// scale: how much of the reported velocity SteamVR may use to predict ahead
+vr::DriverPose_t makePose(const Pose &s, double offset, double scale, double maxV, double maxW) {
+  vr::DriverPose_t p = blankPose(true); p.result = vr::TrackingResult_Running_OK; p.poseIsValid = true;
+  p.poseTimeOffset = std::clamp(offset, -0.1, 0.0) - (cfg().vsyncToPhotons - g_startLatency);
+  p.qRotation = {s.q.w, s.q.x, s.q.y, s.q.z};
+  p.vecPosition[0] = s.p.x; p.vecPosition[1] = s.p.y; p.vecPosition[2] = s.p.z;
+  V3 v = len(s.v) < maxV ? s.v * scale : V3{}, w = len(s.w) < maxW ? s.w * scale : V3{};
+  p.vecVelocity[0] = v.x; p.vecVelocity[1] = v.y; p.vecVelocity[2] = v.z;
+  p.vecAngularVelocity[0] = w.x; p.vecAngularVelocity[1] = w.y; p.vecAngularVelocity[2] = w.z;
+  return p;
+}
+
+// ---------------------------------------------------------------- headset
+using DistortionFn = void (*)(int eye, float u, float v, float ipd, float *left, float *right, vr::DistortionCoordinates_t *out);
+struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
+  std::atomic<uint32_t> id{~0u}; uint64_t c = 0; Settings s = cfg(); std::mutex lock; Optics optics; float groups[12] = {}; bool haveGroups = false;
+  DistortionFn external = nullptr; vr::DriverPose_t last = blankPose(true); std::string boundaryFile;
+
+  void selectAxis() { // PICO calibrates the lens axis for three IPD ranges
+    if (haveGroups) memcpy(optics.axis, groups + (optics.ipd <= 0.060f ? 0 : optics.ipd <= 0.065f ? 4 : 8), 16);
+  }
+  int32_t Activate(uint32_t i) override {
+    c = g_props->TrackedDeviceToPropertyContainer(i);
+    setS(c, vr::Prop_TrackingSystemName, "pico"); setS(c, vr::Prop_ManufacturerName, "Pico"); setS(c, vr::Prop_ModelNumber, "Pico Neo 3 Link");
+    setS(c, vr::Prop_SerialNumber, "PICO-N3L-DP"); setS(c, vr::Prop_HardwareRevision, "V1.0"); setS(c, vr::Prop_DriverVersion, "n3ldp 1.0"); setS(c, vr::Prop_ControllerType, "pico_hmd");
+    setB(c, vr::Prop_WillDriftInYaw, false); setB(c, vr::Prop_ContainsProximitySensor, true); setB(c, vr::Prop_HasCamera, false); setB(c, vr::Prop_IsOnDesktop, s.window);
+    setF(c, vr::Prop_UserHeadToEyeDepthMeters, 0); setF(c, vr::Prop_DisplayFrequency, (float)s.frequency);
+    setF(c, vr::Prop_SecondsFromVsyncToPhotons, (float)s.vsyncToPhotons);
+    if (!boundaryFile.empty()) setS(c, vr::Prop_DriverProvidedChaperonePath, boundaryFile); // SteamVR reads it when the universe is set
+    setU(c, vr::Prop_CurrentUniverseId, 12); // the universe PICO's driver uses, so an existing room setup still applies
+    if (s.window) setB(c, vr::Prop_DisplayDebugMode, true); // tests: without it the compositor paints a desktop window red
+    else setI(c, vr::Prop_EdidVendorID, 0x3241); // how the compositor finds the panel for direct mode
+    const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
+    for (int k = 0; k < 8; k++) setS(c, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + k), std::string("{n3ldp}/icons/headset_") + st[k] + ".png");
+    // Without this SteamVR switches the picture off as soon as the head is held still for a few seconds.
+    g_input->CreateBooleanComponent(c, "/proximity", &worn_); g_input->UpdateBooleanComponent(worn_, wornNow_, 0);
+    id = i; applyIpd(); return 0;
+  }
+  uint64_t worn_ = 0; std::atomic<bool> wornNow_{true}; // worn until the headset says otherwise
+  void worn(bool on) { if (wornNow_.exchange(on) != on) { logf(on ? "headset put on" : "headset taken off"); if (id != ~0u) g_input->UpdateBooleanComponent(worn_, on, 0); } }
+  void applyIpd() {
+    float ipd; { std::lock_guard l(lock); ipd = optics.ipd; }
+    setF(c, vr::Prop_UserIpdMeters, ipd);
+    vr::HmdMatrix34_t l{{{1, 0, 0, -ipd / 2}, {0, 1, 0, 0}, {0, 0, 1, 0}}}, r = l; r.m[0][3] = ipd / 2;
+    g_host->SetDisplayEyeToHead(id, l, r);
+  }
+  void Deactivate() override { id = ~0u; }
+  void EnterStandby() override {}
+  void *GetComponent(const char *n) override { return !strcmp(n, vr::IVRDisplayComponent::Version) ? static_cast<vr::IVRDisplayComponent *>(this) : nullptr; }
+  void DebugRequest(const char *, char *b, uint32_t n) override { if (n) b[0] = 0; }
+  vr::DriverPose_t GetPose() override { std::lock_guard l(lock); return last; }
+  void submit(const vr::DriverPose_t &p) {
+    { std::lock_guard l(lock); last = p; }
+    uint32_t i = id; if (i != ~0u) g_host->TrackedDevicePoseUpdated(i, p, sizeof p);
+  }
+  void GetWindowBounds(int32_t *x, int32_t *y, uint32_t *w, uint32_t *h) override { *x = *y = 0; panel(w, h); if (s.winW && s.winH) *w = s.winW, *h = s.winH; }
+  void panel(uint32_t *w, uint32_t *h) const { *w = s.window ? 480 : 1920; *h = s.window ? 916 : 3664; }
+  bool IsDisplayOnDesktop() override { return s.window; }
+  bool IsDisplayRealDisplay() override { return !s.window; }
+  // The panel's size per eye times 1.5, as PICO's driver: 2748x2880. Not square although the field of view is; the lens profile allows for it.
+  void GetRecommendedRenderTargetSize(uint32_t *w, uint32_t *h) override { *w = (uint32_t)(1832 * s.renderScale / 4 + 1e-6) * 4; *h = (uint32_t)(1920 * s.renderScale / 4 + 1e-6) * 4; if (s.testW && s.testH) *w = s.testW, *h = s.testH; }
+  void GetEyeOutputViewport(int32_t eye, uint32_t *x, uint32_t *y, uint32_t *w, uint32_t *h) override {
+    uint32_t W, H; panel(&W, &H); *x = 0; *w = W; *h = H / 2; *y = eye == 0 ? H / 2 : 0;
+  }
+  void GetProjectionRaw(int32_t, float *l, float *r, float *t, float *b) override { float k = (float)std::tan(s.fov * 3.14159265358979 / 360); *l = *t = -k; *r = *b = k; }
+  vr::DistortionCoordinates_t ComputeDistortion(int32_t eye, float u, float v) override {
+    vr::DistortionCoordinates_t d; Optics o; { std::lock_guard l(lock); o = optics; }
+    distort(o, eye & 1, u, v, (float(*)[2]) & d);
+    if (external) external(eye & 1, u, v, o.ipd, o.axis, o.axis + 2, &d);
+    return d;
+  }
+};
+
+// ---------------------------------------------------------------- controllers
+struct Controller : vr::ITrackedDeviceServerDriver {
+  int hand; std::atomic<uint32_t> id{~0u}; std::atomic<uint64_t> c{0}, haptic{0}; std::mutex lock; vr::DriverPose_t last = blankPose(false);
+  enum { SYS, MENU, AX, BY, STICK, TRIG, GRIP, tAX, tBY, tSTICK, tTRIG, tGRIP, tREST, NB }; enum { JX, JY, TV, GV, NS };
+  uint64_t b[NB]{}, sc[NS]{}, skel = 0; int prevB[NB]; float prevS[NS]; float curl[5]{}; double lastSkel = 0;
+  explicit Controller(int h) : hand(h) { std::fill(prevB, prevB + NB, -1); std::fill(prevS, prevS + NS, -9.f); }
+  const char *serial() const { return hand ? "PICO-N3L-DP-R" : "PICO-N3L-DP-L"; }
+  int32_t Activate(uint32_t i) override {
+    uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const std::string side = hand ? "right" : "left";
+    setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, "Pico Neo 3 Controller"); setS(k, vr::Prop_SerialNumber, serial());
+    setS(k, vr::Prop_ControllerType, "pico_controller"); setS(k, vr::Prop_InputProfilePath, "{n3ldp}/input/n3ldp_controller_profile.json");
+    setS(k, vr::Prop_RenderModelName, "{n3ldp}/rendermodels/pico_neo3_" + side + "controller"); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
+    setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, true);
+    const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
+    for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), "{n3ldp}/icons/" + side + "_controller_" + st[n] + ".png");
+    const char *btn[NB] = {"/input/system/click", "/input/application_menu/click", hand ? "/input/a/click" : "/input/x/click", hand ? "/input/b/click" : "/input/y/click",
+                           "/input/joystick/click", "/input/trigger/click", "/input/grip/click", hand ? "/input/a/touch" : "/input/x/touch", hand ? "/input/b/touch" : "/input/y/touch",
+                           "/input/joystick/touch", "/input/trigger/touch", "/input/grip/touch", "/input/thumbrest/touch"};
+    for (int n = 0; n < NB; n++) g_input->CreateBooleanComponent(k, btn[n], &b[n]);
+    const char *scl[NS] = {"/input/joystick/x", "/input/joystick/y", "/input/trigger/value", "/input/grip/value"};
+    for (int n = 0; n < NS; n++) g_input->CreateScalarComponent(k, scl[n], &sc[n], 0, n < TV ? 1 : 0);
+    int32_t e = g_input->CreateSkeletonComponent(k, hand ? "/input/skeleton/right" : "/input/skeleton/left", hand ? "/skeleton/hand/right" : "/skeleton/hand/left", "/pose/raw", 0, nullptr, 0, &skel);
+    if (e) { logf("skeleton component refused (%d)", e); skel = 0; }
+    uint64_t hp = 0; g_input->CreateHapticComponent(k, "/output/haptic", &hp); haptic = hp; c = k; id = i;
+    return 0;
+  }
+  void Deactivate() override { id = ~0u; c = 0; }
+  void EnterStandby() override {}
+  void *GetComponent(const char *) override { return nullptr; }
+  void DebugRequest(const char *, char *p, uint32_t n) override { if (n) p[0] = 0; }
+  vr::DriverPose_t GetPose() override { std::lock_guard l(lock); return last; }
+  void submit(const vr::DriverPose_t &p) {
+    { std::lock_guard l(lock); last = p; }
+    uint32_t i = id; if (i != ~0u) g_host->TrackedDevicePoseUpdated(i, p, sizeof p);
+  }
+  StuckRest rest;
+  void keys(Keys k, double off, double now) { // called for every packet, from the link thread only
+    if (id == ~0u) return;
+    bool was = rest.stuck; k.touch = rest.filter(k.touch, now, cfg().stuckRest);
+    if (rest.stuck != was) logf("%s thumb rest %s", hand ? "right" : "left", rest.stuck ? "sensor is stuck on (touched together with the stick), ignored until it lets go" : "sensor works again");
+    auto bit = [](int v, int m) { return (v & m) != 0; };
+    bool v[NB] = {bit(k.buttons, N3L_BTN_HOME), bit(k.buttons, N3L_BTN_APP), bit(k.buttons, N3L_BTN_AX), bit(k.buttons, N3L_BTN_BY), bit(k.buttons, N3L_BTN_STICK),
+                  k.trigger > 0.9f, k.grip > 0.9f || (bit(k.buttons, N3L_BTN_GRIP) && k.grip <= 0),
+                  bit(k.touch, N3L_TCH_AX) || bit(k.buttons, N3L_BTN_AX), bit(k.touch, N3L_TCH_BY) || bit(k.buttons, N3L_BTN_BY), bit(k.touch, N3L_TCH_STICK) || bit(k.buttons, N3L_BTN_STICK),
+                  bit(k.touch, N3L_TCH_TRIGGER) || k.trigger > 0.02f, k.grip > 0.02f || bit(k.buttons, N3L_BTN_GRIP), bit(k.touch, N3L_TCH_THUMBREST)};
+    for (int n = 0; n < NB; n++) if (prevB[n] != (int)v[n]) { g_input->UpdateBooleanComponent(b[n], v[n], off); prevB[n] = v[n]; }
+    float f[NS] = {k.x, k.y, k.trigger, k.grip > 0 ? k.grip : bit(k.buttons, N3L_BTN_GRIP) ? 1.f : 0.f};
+    for (int n = 0; n < NS; n++) if (prevS[n] != f[n]) { g_input->UpdateScalarComponent(sc[n], f[n], off); prevS[n] = f[n]; }
+    if (skel && now - lastSkel > 0.010) { // finger poses follow the touch sensors
+      float a = lastSkel ? 1.f - std::exp(-(float)std::min(now - lastSkel, 0.2) / 0.035f) : 1.f; lastSkel = now;
+      bool thumb = v[tAX] || v[tBY] || v[tSTICK] || v[tREST];
+      float want[5] = {thumb ? 1.f : 0.f, v[tTRIG] ? 0.35f + 0.65f * k.trigger : 0.f, 0.15f + 0.85f * f[GV], 0.15f + 0.85f * f[GV], 0.15f + 0.85f * f[GV]};
+      bool moved = false; for (int n = 0; n < 5; n++) { float d = (want[n] - curl[n]) * a; if (std::fabs(d) > 1e-4f) moved = true; curl[n] += d; }
+      if (moved || prevB[SYS] < 0 || !skelSent) {
+        vr::VRBoneTransform_t t[31]; handPose(hand, curl, 0.8f, t); g_input->UpdateSkeletonComponent(skel, 0, t, 31); handPose(hand, curl, 1.f, t); g_input->UpdateSkeletonComponent(skel, 1, t, 31); skelSent = true;
+      }
+    }
+  }
+  bool skelSent = false;
+};
+
+// ---------------------------------------------------------------- link thread
+class Session {
+public:
+  Hmd hmd; Controller ctrl[2]{Controller(0), Controller(1)};
+  std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, boundaryDirty{false}, gotAxis{false}, gotIpd{false}, saveLatency{false}; std::atomic<int> battery[2]{-1, -1};
+  std::vector<std::pair<float, float>> boundary; std::mutex boundaryLock;
+  bool start() {
+    Settings s = cfg(); if (s.udpPort) tx_.reset(new UdpTransport(s.udpPort)); else tx_.reset(new HidTransport);
+    if (s.ipd > 0) hmd.optics.ipd = (float)s.ipd;
+    run_ = true; reader_ = std::thread([this] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); readLoop(); }); writer_ = std::thread([this] { writeLoop(); }); return true;
+  }
+  void stop() {
+    if (!run_) return;
+    run_ = false; { std::lock_guard l(hl_); } cv_.notify_all(); reader_.join(); writer_.join(); tx_->close();
+  }
+  void vibrate(int hand, const vr::VREvent_HapticVibration_t &e) {
+    Settings s = cfg(); std::lock_guard l(hl_);
+    haptic_[hand].ask(nowSeconds(), std::max(e.fDurationSeconds, 0.f), e.fAmplitude > 0 ? std::clamp(std::max(e.fAmplitude * (float)s.hapticGain, (float)s.minStrength), 0.f, 1.f) : 0.f, s.minHaptic, s.hapticGap);
+    asked_[hand] = e; asks_++; cv_.notify_all();
+  }
+  ~Session() { stop(); }
+private:
+  std::unique_ptr<Transport> tx_; std::thread reader_, writer_; std::atomic<bool> run_{false}; std::mutex wl_, hl_; std::condition_variable cv_; HapticHand haptic_[2]; int asks_ = 0;
+  HeadPredictor predictor_; ControllerPredictor ctrlPredictor_[2]; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
+  std::vector<std::pair<float, float>> pts_; std::vector<bool> have_; size_t left_ = 0;
+
+  bool send(const uint8_t *p, size_t n) { std::lock_guard l(wl_); return tx_->write(p, n); }
+  // See n3l_buzz for why requests go out twice and pulses until they are confirmed.
+  void request(uint8_t what) { uint8_t b[2] = {N3L_CMD_REQUEST, what}; bool a = send(b, 2); Sleep(2); if (!send(b, 2) && !a) logf("request %d not delivered", what); }
+  std::atomic<int> buzzMode_{0}, buzzAck_{0}, buzzTries_{0};
+  void buzz(int hand, const HapticHand::Out &h) {
+    if (!++buzzNo_) buzzNo_ = 1;
+    n3l_buzz z{buzzNo_, (uint8_t)hand, h.seconds, 160.f, h.strength}; uint8_t b[20]; n3l_pack_buzz(b, &z); buzzSent_++;
+    if (buzzMode_ < 2) { send(b, sizeof b); Sleep(2); send(b, sizeof b); return; } // PICO's service plays it, or an older helper
+    for (int i = 0; i < 40 && run_; i++) { // 0.16 s at most. A confirmation takes about 5 ms, so there is usually one repeat too many, which is ignored
+      if (!send(b, sizeof b)) return;
+      buzzTries_++; for (int k = 0; k < 4; k++) { Sleep(1); if (buzzAck_ == z.no) return; }
+    }
+  }
+  vr::VREvent_HapticVibration_t asked_[2]{}; // what SteamVR asked for last, for the log
+  uint8_t buzzNo_ = 0; std::atomic<int> buzzSent_{0}; int buzzLogged_ = 0, buzzPlayed_ = -1, buzzTotal_ = 0; double buzzAt_ = 0; bool buzzKnown_ = false;
+  void buzzReport(const n3l_xinfo &x, double now) { // how many pulses the controllers really got
+    buzzMode_ = x.buzz;
+    if (!buzzKnown_) { buzzKnown_ = true; logf(x.buzz ? "headset helper plays vibration" : "this headset helper is too old to play vibration"); }
+    if (buzzPlayed_ >= 0) buzzTotal_ += (uint16_t)(x.buzzed - (uint16_t)buzzPlayed_); buzzPlayed_ = x.buzzed;
+    int n = buzzSent_; if (n != buzzLogged_ && now - buzzAt_ > 5) { buzzLogged_ = n; buzzAt_ = now; std::lock_guard l(hl_); logf("vibration pulses: %d sent, %d played, %d packets, %d requests", n, buzzTotal_, buzzTries_.load(), asks_);
+      for (int h = 0; h < 2; h++) if (asked_[h].fAmplitude > 0) { logf("  last asked for, %s: %.1f ms, %.0f Hz, strength %.3f", h ? "right" : "left", asked_[h].fDurationSeconds * 1000, asked_[h].fFrequency, asked_[h].fAmplitude); asked_[h] = {}; } }
+  }
+  void writeLoop() {
+    while (run_) {
+      HapticHand::Out h[2]; bool set[2];
+      {
+        std::unique_lock l(hl_);
+        for (double d; run_ && (d = std::min(haptic_[0].due(), haptic_[1].due()) - nowSeconds()) > 0;) if (d > 1) cv_.wait(l); else cv_.wait_for(l, std::chrono::duration<double>(d));
+        if (!run_) return;
+        for (int i = 0; i < 2; i++) set[i] = haptic_[i].next(nowSeconds(), h[i]);
+      }
+      for (int i = 0; i < 2; i++) if (set[i]) buzz(i, h[i]);
+    }
+  }
+  bool helperFresh(double now) const { return xHead_ > 0 && now - xHead_ < 0.5; }
+  void readLoop() {
+    bool open = false; int stage = 0, asked = 0; double at = 0, lastData = 0; bool haveHead = false; uint8_t p[N3L_PAYLOAD];
+    while (run_) {
+      if (!open) {
+        { std::lock_guard l(wl_); open = tx_->open(); }
+        if (!open) { idle(nowSeconds()); Sleep(250); continue; }
+        logf("headset link opened"); openedAt_ = nowSeconds(); stage = asked = 0; buzzKnown_ = false; buzzPlayed_ = -1; pts_.clear(); have_.clear(); left_ = 0; haveHead = false; at = lastData = nowSeconds();
+        request(0); // ask for lens calibration and boundary, as PICO's driver does
+      }
+      int r = tx_->read(p, 20); double now = nowSeconds();
+      if (r < 0) { logf("headset link lost"); hmd.worn(true); std::lock_guard l(wl_); tx_->close(); open = false; continue; }
+      if (r > 0) { int type = p[1] >> 5; if (packet(p, type, now)) haveHead = true, lastData = now; if (type == N3L_T_BOUNDARY && stage == 0 && left_ == 0 && !have_.empty()) at = -1e9; }
+      if (stage == 0 && now - at > 2.0 && !helperFresh(now)) { request(1); stage = 1; at = lastData = now; } // start PICO's own stream: right after the boundary, or after 2 s without one. Not while the helper delivers: both together fill the USB link and controller poses arrive up to 0.2 s late
+      // The helper may have caught the request for the boundary, or PICO's service was not ready: ask again a few times.
+      if (stage == 0 && helperFresh(now) && !have_.empty() && left_ == 0) asked = 5;
+      if (stage == 0 && helperFresh(now) && asked < 5 && now - at > 2.0) { asked++; at = now; request(0); }
+      if (stage == 1 && now - lastData > 3.0) { if (haveHead) logf("no tracking data, asking again"); haveHead = false; request(0); stage = 0; at = now; pts_.clear(); have_.clear(); left_ = 0; }
+      idle(now);
+    }
+    FILETIME a, b, k, u; GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u); GetSystemTimeAsFileTime(&b); auto f = [](FILETIME t) { return (double)((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) * 1e-7; };
+    logf("link thread used %.2f s of CPU in %.0f s", f(k) + f(u), f(b) - f(a));
+  }
+  // tuneWithControllers = 1: hold both grips and push the right stick up or down to change the panel latency by 1 ms.
+  // A pulse on the right hand means raised, on the left lowered. Letting go of the grips saves it.
+  bool tuning_ = false, pushed_ = false, changed_ = false;
+  void tune(const n3l_xhead &x, const Keys &right) {
+    bool both = cfg().tune && x.keys[0].grip > 200 && x.keys[1].grip > 200;
+    if (!both) { if (tuning_ && changed_) saveLatency = true; tuning_ = changed_ = pushed_ = false; return; }
+    tuning_ = true; double y = right.y;
+    if (std::fabs(y) < 0.3) pushed_ = false;
+    if (std::fabs(y) < 0.7 || pushed_) return;
+    pushed_ = changed_ = true; double v; { std::lock_guard l(g_cfgLock); g_cfg.vsyncToPhotons = std::clamp(g_cfg.vsyncToPhotons + (y > 0 ? 0.001 : -0.001), -0.02, 0.08); v = g_cfg.vsyncToPhotons; }
+    { std::lock_guard l(hl_); haptic_[y > 0 ? 1 : 0].ask(nowSeconds(), 0.12, 1.f, 0.12, 0.03); } cv_.notify_all(); logf("panel latency %.0f ms", v * 1000);
+  }
+  void idle(double now) { // tell SteamVR when tracking data stops
+    if (headAt_ && now - headAt_ > 0.3) { headAt_ = 0; hmd.submit(blankPose(true)); }
+    for (int h = 0; h < 2; h++) if (ctrlAt_[h] && now - ctrlAt_[h] > 0.5) { ctrlAt_[h] = 0; ctrl[h].submit(blankPose(false)); ctrl[h].keys({}, 0, now); }
+  }
+  void head(Pose q, double t, double now) {
+    Settings s = cfg(); q.v = velocityAtHead(q, s.sensor);
+    predictor_.push(t, q.w, q.v); double ahead = 0;
+    if (s.predictor && s.headPrediction > 0 && len(q.v) < 10 && len(q.w) < 35) { // up to about the middle between what the compositor (20 ms) and a game (30 ms) ask for
+      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead);
+    }
+    vr::DriverPose_t p = makePose(q, t - s.poseLatency - now, s.headPrediction, 10, 35); p.poseTimeOffset += ahead; hmd.submit(p); headAt_ = now;
+  }
+  void controller(int h, Pose q, double t, double now) {
+    Settings s = cfg(); double m = h ? -1 : 1; ctrlPredictor_[h].push(t, q.p, q.v, q.w); ctrlPredictor_[h].calm(q, t, s.ctrlCalm); q.w = worldToBody(q.q, q.w);
+    double ahead = 0, extra = s.ctrlExtra * ctrlPredictor_[h].quick(); // looking further ahead shows more of the tracking's noise, which the eye sees in slow movement
+    if (s.ctrlPredictor && s.ctrlPrediction > 0 && len(q.v) < 25 && len(q.w) < 60) {
+      ahead = ControllerPredictor::reach((s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015) + extra); q = ctrlPredictor_[h].ahead(q, ahead);
+    }
+    constexpr double d = 3.14159265358979 / 360; V3 r = s.ctrlRot[s.gameGrip && game], o = s.ctrlOff[s.gameGrip && game], e{r.x * d, r.y * m * d, r.z * m * d};
+    Q rot = Q{std::cos(e.z), 0, 0, std::sin(e.z)} * Q{std::cos(e.y), 0, std::sin(e.y), 0} * Q{std::cos(e.x), std::sin(e.x), 0, 0};
+    vr::DriverPose_t p = makePose(attach(q, rot, {o.x * m, o.y, o.z}), t - s.poseLatency - now, s.ctrlPrediction, 25, 60);
+    p.poseTimeOffset += ahead - extra; // PICO's headset service sends the pose of 20 ms later and its driver calls that the present one
+    ctrl[h].submit(p); ctrlAt_[h] = now; seen[h] = true;
+  }
+  // Every lens update stops the picture for half a second, so once running only a real change counts
+  // (over 0.4 mm), and only when the slider has rested for a second.
+  float ipdSeen_ = 0; double ipdAt_ = 0;
+  void setIpd(float ipd, bool fromHelper = false) {
+    if (cfg().ipd > 0) { gotIpd = true; return; }
+    if (!(ipd > 0.05f && ipd < 0.08f)) return;
+    std::lock_guard l(hmd.lock); double now = nowSeconds();
+    if (!gotIpd) { if (!fromHelper && nowSeconds() - openedAt_ < 1.5) return; logf("lens spacing %.2f mm (%s)", ipd * 1000, fromHelper ? "helper" : "PICO packet"); hmd.optics.ipd = ipd; hmd.selectAxis(); opticsDirty = true; gotIpd = true; return; }
+    if (std::fabs(ipd - ipdSeen_) > 0.0003f) ipdSeen_ = ipd, ipdAt_ = now;
+    if (std::fabs(ipd - hmd.optics.ipd) < 0.0004f || now - ipdAt_ < 1) return;
+    logf("lens spacing changed from %.2f to %.2f mm", hmd.optics.ipd * 1000, ipd * 1000); hmd.optics.ipd = ipd; hmd.selectAxis(); opticsDirty = true;
+  }
+  bool packet(const uint8_t *p, int type, double now) { // true if it carried tracking data
+    bool helper = xHead_ > 0 && now - xHead_ < 0.25;
+    if (type >= N3L_T_X_HEAD && p[0] != N3L_MAGIC) return false;
+    switch (type) {
+    case N3L_T_X_HEAD: {
+      n3l_xhead x; n3l_unpack_xhead(p, &x); double t = clock_.add(type, x.t_us * 1e-6, now);
+      if (xHead_ < 0) logf("headset helper active: touch sensors and timestamped poses available");
+      xHead_ = now; if (x.flags & N3L_F_HEAD_VALID) head(fromWire(x.head), t, now);
+      buzzAck_ = x.buzz_no; double dz = cfg().stickDeadzone; tune(x, decodeKeys(x.keys[1], (float)dz));
+      for (int h = 0; h < 2; h++) if (x.flags & (h ? N3L_F_RIGHT : N3L_F_LEFT)) { ctrl[h].keys(decodeKeys(x.keys[h], (float)dz), t - now, now); if (x.battery[h]) battery[h] = x.battery[h] * 20; }
+      return true;
+    }
+    case N3L_T_X_CTRL: {
+      n3l_xctrl x; n3l_unpack_xctrl(p, &x); double t = clock_.add(type, x.t_us * 1e-6, now); xCtrl_ = now;
+      for (int h = 0; h < 2; h++) if (x.flags & (h ? N3L_F_RIGHT : N3L_F_LEFT)) controller(h, fromWire(x.c[h]), t, now);
+      return true;
+    }
+    case N3L_T_X_INFO: {
+      n3l_xinfo x; n3l_unpack_xinfo(p, &x);
+      { std::lock_guard l(hmd.lock); if (!hmd.haveGroups && memcmp(hmd.optics.axis, x.axis_mm, 16)) { memcpy(hmd.optics.axis, x.axis_mm, 16); opticsDirty = true; } }
+      setIpd(x.ipd_m, true); buzzReport(x, now); hmd.worn(x.worn != 1); return false;
+    }
+    case N3L_T_HEAD: case N3L_T_LEFT: case N3L_T_RIGHT: {
+      if (helper) return true;
+      Stock s = decodeStock(p); double t = clock_.add(type, s.t, now);
+      if (type == N3L_T_HEAD) { setIpd((p[62] + 578) / 10000.f); head(s.pose, t, now); return true; }
+      if (s.state != 2) return true;
+      int h = type - 1; controller(h, s.pose, t, now); ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
+      if (s.battery) battery[h] = s.battery <= 5 ? s.battery * 20 : std::min<int>(s.battery, 100);
+      return true;
+    }
+    case N3L_T_AXIS: {
+      float g[12]; memcpy(g, p + 4, 48); bool rest = false; for (int i = 4; i < 12; i++) if (std::fabs(g[i]) > 1e-6f) rest = true;
+      for (int i = 0; i < 12; i++) if (!(std::fabs(g[i]) < 5)) return false; // millimetres; anything larger is not a calibration
+      if (!rest) memcpy(g + 4, g, 16), memcpy(g + 8, g, 16);
+      std::lock_guard l(hmd.lock); if (!hmd.haveGroups || memcmp(g, hmd.groups, 48)) { float was[4]; memcpy(was, hmd.optics.axis, 16); memcpy(hmd.groups, g, 48); hmd.haveGroups = true; hmd.selectAxis();
+        // The helper has usually sent nearly the same values already. A lens update stops the picture for half a second, so not for less than 0.1 mm.
+        bool moved = false; for (int i = 0; i < 4; i++) if (std::fabs(was[i] - hmd.optics.axis[i]) > 0.1f) moved = true;
+        if (moved) opticsDirty = true; logf("lens calibration from the headset: left %.3f %.3f right %.3f %.3f mm", hmd.optics.axis[0], hmd.optics.axis[1], hmd.optics.axis[2], hmd.optics.axis[3]); }
+      gotAxis = true; return false;
+    }
+    case N3L_T_BOUNDARY: {
+      size_t n = p[2] << 8 | p[3], at = p[4] << 8 | p[5]; if (n == 0 || n > 4096) return false;
+      if (have_.size() != n) { have_.assign(n, false); pts_.assign(n, {}); left_ = n; }
+      for (size_t i = 0; i < 7 && at + i < n; i++) if (!have_[at + i]) { memcpy(&pts_[at + i].first, p + 6 + 8 * i, 4); memcpy(&pts_[at + i].second, p + 10 + 8 * i, 4); have_[at + i] = true; left_--; }
+      if (!left_) { std::lock_guard l(boundaryLock); if (boundary != pts_) { boundary = pts_; boundaryDirty = true; } }
+      return false;
+    }
+    }
+    return false;
+  }
+};
+
+// ---------------------------------------------------------------- provider
+class Provider : public vr::IServerTrackedDeviceProvider {
+  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}; int battery_[2]{-1, -1}; HMODULE dist_ = nullptr;
+
+  bool loadIni() { // true if it changed
+    WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &a);
+    if (iniTime_.dwLowDateTime && !CompareFileTime(&a.ftLastWriteTime, &iniTime_)) return false;
+    iniTime_ = a.ftLastWriteTime; std::ifstream f(ini_, std::ios::binary); std::stringstream t; t << f.rdbuf();
+    Config c; c.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(c); return true;
+  }
+  void saveLatency() { // rewrites the one line, keeps the rest of the file
+    std::string t; { std::ifstream f(ini_, std::ios::binary); std::stringstream b; b << f.rdbuf(); t = b.str(); } if (t.empty()) return;
+    char v[32]; snprintf(v, sizeof v, "vsyncToPhotonsMs = %.1f", cfg().vsyncToPhotons * 1000); size_t a = t.rfind("\nvsyncToPhotonsMs"), e;
+    if (a == std::string::npos) t += std::string("\n") + v + "\n"; else { a++; e = t.find_first_of("\r\n", a); t.replace(a, (e == std::string::npos ? t.size() : e) - a, v); }
+    { std::ofstream f(ini_, std::ios::binary | std::ios::trunc); f << t; }
+    WIN32_FILE_ATTRIBUTE_DATA d{}; if (GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &d)) iniTime_ = d.ftLastWriteTime; // not an edit: reloading it would undo pushes made since
+    logf("saved %s", v);
+  }
+  int boundaryNo_ = 0;
+  void applyBoundary(bool active) {
+    std::vector<std::pair<float, float>> p; { std::lock_guard l(s_->boundaryLock); p = s_->boundary; }
+    if (p.size() < 3 || !cfg().boundary) return;
+    std::ostringstream j; j.precision(4); j << std::fixed; float x0 = 9e9f, x1 = -9e9f, z0 = 9e9f, z1 = -9e9f;
+    for (auto &q : p) { if (!(std::fabs(q.first) < 50 && std::fabs(q.second) < 50)) return; x0 = std::min(x0, q.first); x1 = std::max(x1, q.first); z0 = std::min(z0, q.second); z1 = std::max(z1, q.second); }
+    double play = std::max(0.5f, 1.4f * std::min({-x0, x1, -z0, z1})); // a square around the centre that is certain to be inside for a round or square boundary
+    j << "{\"jsonid\":\"chaperone_info\",\"version\":5,\"universes\":[{\"universeID\":\"12\",\"time\":\"2026-01-01T00:00:00Z\",\"play_area\":[" << play << "," << play
+      << "],\"standing\":{\"translation\":[0,0,0],\"yaw\":0},\"seated\":{\"translation\":[0,0,0],\"yaw\":0},\"collision_bounds\":[";
+    size_t step = p.size() / 128 + 1; std::vector<std::pair<float, float>> q; for (size_t i = 0; i < p.size(); i += step) q.push_back(p[i]);
+    for (size_t i = 0; i < q.size(); i++) {
+      auto &a = q[i], &b = q[(i + 1) % q.size()];
+      j << (i ? "," : "") << "[[" << a.first << ",0," << a.second << "],[" << a.first << ",2.43," << a.second << "],[" << b.first << ",2.43," << b.second << "],[" << b.first << ",0," << b.second << "]]";
+    }
+    j << "]}]}";
+    char dir[MAX_PATH]; GetTempPathA(MAX_PATH, dir); std::string f = std::string(dir) + "n3ldp_boundary" + (++boundaryNo_ & 1 ? "1" : "2") + ".vrchap"; std::ofstream(f, std::ios::binary) << j.str();
+    s_->hmd.boundaryFile = f; if (active) setS(s_->hmd.c, vr::Prop_DriverProvidedChaperonePath, f); // a new name makes SteamVR read it again
+    logf("room boundary from the headset: %zu points", p.size());
+  }
+public:
+  int32_t Init(vr::IVRDriverContext *ctx) override {
+    g_ctx = ctx;
+    g_log = (vr::IVRDriverLog *)ctx->GetGenericInterface(vr::IVRDriverLog::Version); g_host = (vr::IVRServerDriverHost *)ctx->GetGenericInterface(vr::IVRServerDriverHost::Version);
+    g_props = (vr::IVRProperties *)ctx->GetGenericInterface(vr::IVRProperties::Version); g_input = (vr::IVRDriverInput *)ctx->GetGenericInterface(vr::IVRDriverInput::Version);
+    if (!g_host || !g_props || !g_input) return vr::VRInitError_Init_InterfaceNotFound;
+    std::wstring dir = moduleDir(); ini_ = dir + L"\\..\\..\\n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons;
+    if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
+    s_.reset(new Session);
+    dist_ = LoadLibraryExW((dir + L"\\distortion.dll").c_str(), 0, LOAD_WITH_ALTERED_SEARCH_PATH); // PICO's lens profile, copied from PICO Link by the installer
+    s_->hmd.external = dist_ ? (DistortionFn)GetProcAddress(dist_, "ComputeDistortion") : nullptr;
+    logf("version 1.0, lens profile: %s", s_->hmd.external ? "PICO Link's distortion.dll" : "built in");
+    s_->start();
+    for (int i = 0; i < 200 && !(s_->gotAxis && s_->boundaryDirty && s_->gotIpd); i++) Sleep(10); // have lens calibration and boundary before SteamVR asks for them
+    s_->opticsDirty = false; if (s_->boundaryDirty.exchange(false)) applyBoundary(false);
+    if (!g_host->TrackedDeviceAdded("PICO-N3L-DP", vr::TrackedDeviceClass_HMD, &s_->hmd)) { logf("SteamVR refused the headset"); s_.reset(); return vr::VRInitError_Init_HmdNotFound; }
+    return 0;
+  }
+  void Cleanup() override { if (s_) s_->stop(); s_.reset(); if (dist_) FreeLibrary(dist_); dist_ = nullptr; }
+  const char *const *GetInterfaceVersions() override {
+    static const char *const v[] = {"ITrackedDeviceServerDriver_005", "IServerTrackedDeviceProvider_004", "IVRDisplayComponent_002", "IVRDriverInput_003", "IVRServerDriverHost_006", "IVRProperties_001", nullptr}; return v;
+  }
+  void RunFrame() override {
+    if (!s_) return;
+    vr::VREvent_t e;
+    while (g_host->PollNextEvent(&e, sizeof e)) {
+      if (e.eventType == vr::VREvent_Input_HapticVibration) { for (int h = 0; h < 2; h++) if (s_->ctrl[h].c && e.data.haptic.containerHandle == s_->ctrl[h].c) s_->vibrate(h, e.data.haptic); }
+      else if (e.eventType == vr::VREvent_SceneApplicationChanged) { // process 0: back in the void. SteamVR Home counts as a game, as in PICO's app_check.exe
+        bool on = e.data.process.pid != 0; if (s_->game.exchange(on) != on) logf("%s", on ? "a game is running, controllers in the game grip" : "no game, controllers in the grip for the void");
+      }
+    }
+    uint32_t hid = s_->hmd.id; if (hid == ~0u) return;
+    if (s_->opticsDirty.exchange(false)) { s_->hmd.applyIpd(); g_host->VendorSpecificEvent(hid, vr::VREvent_LensDistortionChanged, "", 0); logf("optics updated, ipd %.1f mm", s_->hmd.optics.ipd * 1000); }
+    if (s_->boundaryDirty.exchange(false)) applyBoundary(true);
+    for (int h = 0; h < 2; h++) {
+      if (s_->seen[h] && !added_[h]) { added_[h] = true; g_host->TrackedDeviceAdded(s_->ctrl[h].serial(), vr::TrackedDeviceClass_Controller, &s_->ctrl[h]); }
+      int b = s_->battery[h]; if (s_->ctrl[h].c && b >= 0 && b != battery_[h]) { battery_[h] = b; setF(s_->ctrl[h].c, vr::Prop_DeviceBatteryPercentage, b / 100.f); }
+    }
+    double now = nowSeconds();
+    if (now > nextCheck_) { nextCheck_ = now + 1; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); if (s_->saveLatency.exchange(false)) saveLatency(); }
+  }
+  bool ShouldBlockStandbyMode() override { return false; }
+  void EnterStandby() override {}
+  void LeaveStandby() override {}
+} g_provider;
+} // namespace
+
+extern "C" __declspec(dllexport) void *HmdDriverFactory(const char *name, int *err) {
+  if (!strcmp(name, vr::IServerTrackedDeviceProvider::Version)) return static_cast<vr::IServerTrackedDeviceProvider *>(&g_provider);
+  if (err) *err = vr::VRInitError_Init_InterfaceNotFound;
+  return nullptr;
+}

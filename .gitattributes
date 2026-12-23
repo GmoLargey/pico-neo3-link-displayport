@@ -1,0 +1,6 @@
+# keep files byte for byte: the headset scripts break with Windows line endings
+* -text
+*.dll binary
+*.exe binary
+*.bin binary
+package/headset/module/n3ldpd binary

@@ -1,0 +1,279 @@
+// Pure logic: maths, clock sync, packet decoding, optics, configuration. No SteamVR, no I/O.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#include "../common/n3ldp_protocol.h"
+#include "predictor_table.h"
+#include "predictor_ctl_table.h"
+
+namespace n3l {
+struct V3 { double x = 0, y = 0, z = 0; };
+inline V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline V3 operator*(V3 a, double s) { return {a.x * s, a.y * s, a.z * s}; }
+inline double dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline double len(V3 a) { return std::sqrt(dot(a, a)); }
+inline V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+struct Q { double w = 1, x = 0, y = 0, z = 0; };
+inline Q operator*(Q a, Q b) {
+  return {a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+          a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w};
+}
+inline Q conj(Q a) { return {a.w, -a.x, -a.y, -a.z}; }
+inline Q normalized(Q a) { double n = std::sqrt(a.w * a.w + a.x * a.x + a.y * a.y + a.z * a.z); return n > 1e-9 ? Q{a.w / n, a.x / n, a.y / n, a.z / n} : Q{}; }
+inline V3 rotate(Q q, V3 v) { V3 u{q.x, q.y, q.z}, t = cross(u, v) * 2; return v + t * q.w + cross(u, t); }
+inline V3 rotvec(Q q) { // rotation vector (axis * angle, shortest way)
+  if (q.w < 0) q = {-q.w, -q.x, -q.y, -q.z};
+  V3 v{q.x, q.y, q.z}; double s = len(v);
+  return s < 1e-12 ? v * 2 : v * (2 * std::atan2(s, q.w) / s);
+}
+inline Q fromRotvec(V3 r) { double a = len(r); if (a < 1e-12) return {}; V3 u = r * (std::sin(a / 2) / a); return {std::cos(a / 2), u.x, u.y, u.z}; }
+
+struct Pose { Q q; V3 p, v, w; /* w: angular velocity in the device's own frame */ };
+
+// Maps headset timestamps to PC time. Every packet arrives after its pose was sampled plus a varying
+// delay; the smallest (arrival - timestamp) over the last few seconds is the clock offset plus the
+// fixed part of the delay, so scheduling and USB jitter no longer leaks into the pose times.
+class ClockSync {
+  static constexpr int N = 16; static constexpr double kBucket = 0.25;
+  double min_[N]; double start_ = 0; int cur_ = 0, bad_ = 0; bool init_ = false;
+  void reset(double d, double now) { std::fill(min_, min_ + N, 1e300); min_[0] = d; cur_ = 0; start_ = now; bad_ = 0; init_ = true; }
+public:
+  double offset() const { return *std::min_element(min_, min_ + N); }
+  bool ready() const { return init_; }
+  double add(double headset, double now) { // both in seconds; returns the pose time on the PC clock
+    double d = now - headset;
+    if (!init_) reset(d, now);
+    double o = offset();
+    if (d < o - 0.05 || d > o + 0.5) { if (++bad_ >= 10 || now - start_ > 2) reset(d, now); } // headset rebooted
+    else {
+      bad_ = 0;
+      if (now - start_ > kBucket * N) reset(d, now);
+      while (now - start_ > kBucket) { start_ += kBucket; cur_ = (cur_ + 1) % N; min_[cur_] = 1e300; }
+      min_[cur_] = std::min(min_[cur_], d);
+    }
+    return headset + offset();
+  }
+};
+
+// The headset stamps its packets with more than one clock: the head's poses carry the tracking service's time, the controllers' the system's
+// monotonic one. They agree after a restart and part by seconds later (4.3 s, then 9.7 s on 2026-12-23), so every packet type is matched by itself.
+// Never in the future and never older than 100 ms, whatever happens: SteamVR holds back a button press dated in the future until then.
+struct LinkClock {
+  ClockSync s[8];
+  double add(int type, double headset, double now) { return std::clamp(s[type & 7].add(headset, now), now - 0.1, now); }
+};
+
+// PICO gives the turning speed of the head in the head's own axes and that of the controllers in the room's (measured in every recording).
+// SteamVR wants the device's own axes for both.
+inline V3 worldToBody(Q q, V3 w) { return rotate(conj(q), w); }
+
+// Rigid attachment: the pose of a point fixed to the device at (offset, rot) in its own frame.
+inline Pose attach(const Pose &a, Q rot, V3 offset) {
+  Pose o; o.q = a.q * rot; V3 arm = rotate(o.q, offset);
+  o.p = a.p + arm; o.v = a.v + cross(rotate(a.q, a.w), arm); o.w = rotate(conj(rot), a.w);
+  return o;
+}
+
+struct Keys { uint8_t buttons = 0, touch = 0; float x = 0, y = 0, trigger = 0, grip = 0; };
+inline float stick(uint8_t v, float dead) { // 0..255, centre 128; radial shape is left to SteamVR
+  float f = std::clamp((v - 128) / 127.f, -1.f, 1.f); return std::fabs(f) < dead ? 0.f : f;
+}
+inline Keys decodeKeys(const n3l_keys &k, float dead) {
+  Keys o; o.buttons = k.buttons; o.touch = k.touch; o.x = stick(k.stick_h, dead); o.y = stick(k.stick_v, dead);
+  o.trigger = k.trigger / 255.f; o.grip = k.grip / 255.f; return o;
+}
+// A thumb rest sensor can stay on with nobody touching it (seen on a real right controller from one minute to the next). One thumb cannot
+// rest there and hold the stick, so both at once for `limit` seconds means the sensor is stuck. It is trusted again once it has let go.
+struct StuckRest {
+  bool stuck = false; double both = 0, off = 0;
+  uint8_t filter(uint8_t touch, double now, double limit) {
+    bool rest = touch & N3L_TCH_THUMBREST;
+    if (!rest || !(touch & N3L_TCH_STICK)) both = 0; else if (!both) both = now;
+    if (rest) off = 0; else if (!off) off = now;
+    if (limit <= 0 || (stuck && off && now - off > 0.25)) stuck = false; // a stuck sensor drops out for 0.04 s now and then
+    else if (both && now - both >= limit) stuck = true;
+    return stuck ? (uint8_t)(touch & ~N3L_TCH_THUMBREST) : touch;
+  }
+};
+inline Pose fromWire(const n3l_pose &s) {
+  return {normalized({s.q[0], s.q[1], s.q[2], s.q[3]}), {s.p[0], s.p[1], s.p[2]}, {s.v[0], s.v[1], s.v[2]}, {s.w[0], s.w[1], s.w[2]}};
+}
+
+// PICO's own packets (types 0..2), used when the headset helper is not running.
+struct Stock { int type = 0, state = 0; uint8_t battery = 0; Pose pose; n3l_keys keys{}; double t = 0; };
+inline Stock decodeStock(const uint8_t *b) {
+  auto f = [&](int o) { float v; std::memcpy(&v, b + o, 4); return (double)v; };
+  auto s = [&](int o) { return (double)(int16_t)(b[o] << 8 | b[o + 1]); };
+  Stock r; r.battery = b[0]; r.type = b[1] >> 5; r.state = b[1] & 31;
+  r.pose.q = normalized({f(14), f(2), f(6), f(10)}); r.pose.p = {f(18), f(22), f(26)};
+  r.pose.v = {s(30) / 1000, s(32) / 1000, s(34) / 1000}; r.pose.w = {s(42) / 100, s(44) / 100, s(46) / 100};
+  int64_t t = 0; for (int i = 0; i < 8; i++) t = t << 8 | b[54 + i];
+  r.t = t * 1e-9;
+  uint8_t a = b[48], c = b[49];
+  r.keys.buttons = (uint8_t)((a & 0x10 ? N3L_BTN_HOME : 0) | (a & 0x20 ? N3L_BTN_APP : 0) | (a & 1 ? N3L_BTN_GRIP : 0) | (c & 1 ? N3L_BTN_AX : 0) |
+                             (c & 4 ? N3L_BTN_BY : 0) | (c & 0x10 ? N3L_BTN_STICK : 0) | (c & 0x40 ? N3L_BTN_TRIGGER : 0));
+  r.keys.stick_v = b[50]; r.keys.stick_h = b[51]; r.keys.trigger = b[52]; r.keys.grip = b[53];
+  // This stream has no touch data. Imply what must be true: a deflected or pressed control is touched.
+  r.keys.touch = (uint8_t)((r.keys.buttons & N3L_BTN_AX ? N3L_TCH_AX : 0) | (r.keys.buttons & N3L_BTN_BY ? N3L_TCH_BY : 0) |
+                           (b[52] ? N3L_TCH_TRIGGER : 0) | (b[50] != 128 || b[51] != 128 || (c & 0x10) ? N3L_TCH_STICK : 0));
+  return r;
+}
+
+// Lens model of the Neo 3 (panel 3664x1920 mounted portrait, both eyes on it). u,v run over one
+// eye's viewport on the panel; the result is where to sample that eye's rendered image.
+struct Optics { float ipd = 0.0635f, axis[4] = {0, 0, 0, 0}; };
+inline double lensPoly(double r) { // r = squared tangent of the view angle at the panel
+  static const double k[11] = {1.0, 0.346444, 0.548571, 0.012183, 0.321964, 0.80845, 1.781837, 0.000025, 0.725699, 0.739226, 0.752608};
+  double s = 0; for (int i = 10; i >= 0; i--) s = s * r + k[i];
+  return s;
+}
+constexpr double kImageTan = 1.07; // tangent of the half field of view that the rendered image spans
+inline void distort(const Optics &o, int eye, float u, float v, float rgb[3][2]) {
+  double shift = o.ipd <= 0.060f ? 0.0415412113 : o.ipd > 0.065f ? -0.0498494543 : 0;
+  double x = 0.5 + 3664 * 0.5 / 1920 * ((1.0 - v) - 0.5), y = 1.0 - u; // the panel is mounted a quarter turn round
+  x += (2.0 * o.axis[eye * 2] / 120.362 + (eye ? shift : -shift)) * 0.969858;
+  y -= o.axis[eye * 2 + 1] / 63.07 * 0.969858;
+  const double k = 1920 * 0.5 * 0.120362 / 3664 / 0.040326;
+  double X = (2 * x - 1) * k, Y = (1 - 2 * y) * k, r = X * X + Y * Y, q = std::sqrt(r), g = lensPoly(r);
+  double s[3] = {(0.997106 - 0.007057 * r - 0.007586 * q) * g, g, (1.0062 + 0.01459 * r + 0.01529 * q) * g};
+  for (int c = 0; c < 3; c++) { rgb[c][0] = (float)(0.5 * (1 + X * s[c] / kImageTan)); rgb[c][1] = (float)(0.5 * (1 + Y * s[c] / kImageTan)); }
+}
+
+// PICO's head position is for one point of the headset, its linear velocity for another (the motion sensor, about 8 cm away;
+// measured with src/tests/lever.py). Used as it is, every turn of the head makes SteamVR predict a sideways movement that never
+// happens. This gives the velocity of the point the position is for. sensor: that offset in the headset's own axes.
+inline V3 velocityAtHead(const Pose &s, V3 sensor) { return s.v + rotate(s.q, cross(s.w, sensor)) * -1; }
+
+// Where will the head be in a few hundredths of a second? SteamVR draws every frame for that moment and assumes a steady turn. In a quick
+// shake of the head (6 per second) that leaves about half of the movement in the picture whatever the panel latency is set to, because
+// the head turns round in the meantime. This looks at the speeds of the last 60 ms instead, with weights learned by src/tests/fir.py.
+// push() every sample, then ahead() gives the pose that far in the future; SteamVR only has to cover the small rest.
+struct HeadPredictor {
+  V3 w[kTaps], v[kTaps]; int n = 0; double t = -1; // newest first; w in the head's own axes, v in the room's
+  void push(double now, V3 wb, V3 vr) {
+    double dt = now - t; if (n && dt <= 0.001) return;
+    int k = n ? (int)std::lround(dt / 0.005) : 0; k = std::max(k, 1);
+    if (!n || dt > 0.03 || dt < 0) { for (int i = 0; i < kTaps; i++) w[i] = wb, v[i] = vr; n = 1; t = now; return; } // start, or a gap: as if it had always moved like this
+    V3 w0 = w[0], v0 = v[0];
+    for (int j = 1; j <= k; j++) { // a lost packet is filled in between its neighbours
+      for (int i = kTaps - 1; i > 0; i--) w[i] = w[i - 1], v[i] = v[i - 1];
+      double f = (double)j / k; w[0] = w0 * (1 - f) + wb * f; v[0] = v0 * (1 - f) + vr * f;
+    }
+    t = now; n++;
+  }
+  static V3 mix(const V3 *h, const float (*c)[kTaps], int r, double f) {
+    V3 o{}; for (int i = 0; i < kTaps; i++) o = o + h[i] * (c[r][i] * (1 - f) + c[r + 1][i] * f); return o;
+  }
+  Pose ahead(const Pose &s, double sec) const {
+    double x = std::clamp(sec / 0.005 - kFirst, 0.0, kRows - 1.001); int r = (int)x; double f = x - r; sec = (x + kFirst) * 0.005;
+    Pose o; V3 a = mix(w, kTurn, r, f) * sec; double l = len(a), h = l > 1e-9 ? std::sin(l / 2) / l : 0.5;
+    o.q = normalized(s.q * Q{std::cos(l / 2), a.x * h, a.y * h, a.z * h}); o.p = s.p + mix(v, kTurn, r, f) * sec;
+    o.w = mix(w, kSpeed, r, f); o.v = mix(v, kSpeed, r, f); return o;
+  }
+  static double reach(double sec) { return std::clamp(sec, kFirst * 0.005, (kFirst + kRows - 1.001) * 0.005); }
+};
+
+// The same for a controller in the hand, whose position matters too. Its reported speed runs behind the position, so the steps the position
+// really made are used as well. Everything in room axes. Weights learned by src/tests/fir_ctl.py from real swings.
+struct ControllerPredictor {
+  struct Sample { double t; V3 p, v, w; } s[32]; int n = 0; // newest first
+  double topV = 0, topW = 0; // recent top speeds, fading: a swing is slow for a moment whenever it turns round
+  static double rise(double x, double a, double b) { x = std::clamp((x - a) / (b - a), 0.0, 1.0); return x * x * (3 - 2 * x); }
+  double quick() const { return std::max(rise(topV, 0.2, 0.8), rise(topW, 1, 4)); } // 0 slow and careful .. 1 swinging
+  void push(double t, V3 p, V3 v, V3 wRoom) {
+    if (n) {
+      double dt = t - s[0].t; if (dt >= 0 && dt <= 0.001) return;
+      if (dt < 0 || dt > 0.03 || len(p - s[0].p - (v + s[0].v) * (dt / 2)) > 0.05) n = 0; // a gap, or tracking was lost and found: start afresh
+    }
+    double fade = n ? std::exp((s[0].t - t) / 0.25) : 0; topV = std::max(len(v), topV * fade); topW = std::max(len(wRoom), topW * fade);
+    n = std::min(n + 1, 32); for (int i = n - 1; i > 0; i--) s[i] = s[i - 1];
+    s[0] = {t, p, v, wRoom};
+  }
+  // The headset corrects a controller's pose 26.6 times a second, in small steps (its cameras; the motion sensor fills in between). Drawn at 90 Hz
+  // that looks like a controller running at another frame rate. So the pose is carried along with the reported speed and pulled towards the
+  // measured one with the time constant tau. Off in quick movement and for big corrections. Call after push() with the same pose.
+  double calmT = -1; V3 calmP; Q calmQ;
+  void calm(Pose &q, double t, double tau) {
+    if (n < 2 || tau <= 0 || calmT != s[1].t) { if (t != calmT || tau <= 0) { calmP = q.p; calmQ = q.q; calmT = s[0].t; } }
+    else {
+      double dt = s[0].t - s[1].t, k = 1 - std::exp(-dt / tau), fast = quick(); auto pull = [&](double much) { return k + (1 - k) * std::max(fast, much); };
+      V3 p = calmP + (s[0].v + s[1].v) * (dt / 2), e = q.p - p; calmP = p + e * pull(rise(len(e), 0.01, 0.03));
+      Q o = normalized(fromRotvec((s[0].w + s[1].w) * (dt / 2)) * calmQ); V3 r = rotvec(q.q * conj(o)); calmQ = normalized(fromRotvec(r * pull(rise(len(r), 0.05, 0.15))) * o); calmT = s[0].t;
+    }
+    q.p = calmP; q.q = calmQ;
+  }
+  Sample at(double t) const {
+    for (int i = 1; i < n; i++) if (s[i].t <= t) { double f = std::min(1.0, (t - s[i].t) / (s[i - 1].t - s[i].t)); auto m = [f](V3 a, V3 b) { return a * (1 - f) + b * f; }; return {t, m(s[i].p, s[i - 1].p), m(s[i].v, s[i - 1].v), m(s[i].w, s[i - 1].w)}; }
+    Sample o = s[n - 1]; o.p = o.p + o.v * (t - o.t); o.t = t; return o; // before the first sample: as if it had always moved like this
+  }
+  Pose ahead(const Pose &now, double sec) const { // in and out: turning speed in the controller's own axes
+    double x = std::clamp(sec / 0.01 - 1, 0.0, kCtrlRows - 1.001); int r = (int)x; double f = x - r; sec = (x + 1) * 0.01;
+    Sample h[kCtrlTaps]; for (int i = 0; i < kCtrlTaps; i++) h[i] = at(s[0].t - i * 0.01);
+    auto w = [&](auto &c, int i) { return c[r][i] * (1 - f) + c[r + 1][i] * f; };
+    V3 move{}, speed{}, turn{}, turnSpeed{};
+    for (int i = 0; i < kCtrlTaps; i++) {
+      move = move + h[i].v * w(kCtrlMove, i); speed = speed + h[i].v * w(kCtrlSpeed, i); turn = turn + h[i].w * w(kCtrlTurn, i); turnSpeed = turnSpeed + h[i].w * w(kCtrlTurnSpeed, i);
+      if (i + 1 < kCtrlTaps) { V3 step = (h[i].p - h[i + 1].p) * 100; move = move + step * w(kCtrlMove, kCtrlTaps + i); speed = speed + step * w(kCtrlSpeed, kCtrlTaps + i); }
+    }
+    double a = rise(topV, 0.2, 0.8); // in slow movement the position steps are mostly noise, the reported speed alone is steadier
+    move = s[0].v * (1 - a) + move * a; speed = s[0].v * (1 - a) + speed * a;
+    Pose o; o.p = now.p + move * sec; o.v = speed; o.q = normalized(fromRotvec(turn * sec) * now.q); o.w = worldToBody(o.q, turnSpeed); return o;
+  }
+  static double reach(double sec) { return std::clamp(sec, 0.01, (kCtrlRows - 0.001) * 0.01); }
+};
+
+// One controller's vibration. Games such as Beat Saber ask again every frame for what is left of a hit (130 ms, 119 ms, ... 8 ms). Taking each as
+// a pulse of its own, at least minHapticMs long, buzzed on for 100 ms after every hit, and fast hits became one long buzz. So a hit is followed as
+// one vibration: the shortest length counts from its start, it ends when the game says, and a new hit while the motor still runs is set apart by a
+// short break. The motor is only told what changes.
+struct HapticHand {
+  struct Out { float seconds, strength; };
+  double start = -1e9, asked = -1e9, end = -1e9, motorEnd = -1e9, onAt = 0; float amp = 0, motorAmp = 0; bool steady = false, stop = false, on = false;
+  void ask(double now, double sec, float a, double shortest, double gap) {
+    if (a <= 0) { // the game stops it
+      asked = now; if (end <= now) return;
+      end = std::min(end, std::max(now, start + shortest)); on = end > now; onAt = std::max(onAt, now); stop = !on && motorEnd > now; return;
+    }
+    double e = now + sec; bool jump = e > asked + 0.03, hit = now > asked + 0.025 || (jump && steady); // steady: it has been counting down to one end
+    if (hit) {
+      bool running = now < motorEnd + gap && now - start >= 0.06; start = onAt = now; steady = false;
+      if (gap > 0 && running) { stop = now < motorEnd - 0.005; onAt = std::min(now, motorEnd) + gap; }
+      on = true; end = std::max(e, start + shortest);
+    } else {
+      steady = !jump && (steady || std::fabs(e - asked) < 0.005); end = std::max(e, start + shortest);
+      if (end > motorEnd + 0.005 || end < motorEnd - 0.015 || std::fabs(a - motorAmp) > 0.08f) on = true, onAt = std::max(onAt, now);
+    }
+    asked = e; amp = a;
+  }
+  double due() const { return stop ? 0 : on ? onAt : 1e300; } // when next() has something to send
+  bool next(double now, Out &o) {
+    if (stop) { stop = false; motorEnd = now; motorAmp = 0; o = {0.1f, 0}; return true; }
+    if (!on || now < onAt) return false;
+    on = false; if (end - now < 0.005) return false;
+    motorEnd = end; motorAmp = amp; o = {(float)(end - now), amp}; return true;
+  }
+};
+
+// n3ldp.ini: "key = value" lines, '#' or ';' comments, sections ignored.
+struct Config {
+  std::map<std::string, std::string> kv;
+  static std::string trim(const std::string &s) { size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n"); return a == std::string::npos ? "" : s.substr(a, b - a + 1); }
+  void parse(const std::string &text) {
+    kv.clear();
+    for (size_t p = 0; p < text.size();) {
+      size_t e = text.find('\n', p); if (e == std::string::npos) e = text.size();
+      std::string l = trim(text.substr(p, e - p)); p = e + 1;
+      size_t q = l.find('='); if (l.empty() || l[0] == '#' || l[0] == ';' || l[0] == '[' || q == std::string::npos) continue;
+      kv[trim(l.substr(0, q))] = trim(l.substr(q + 1));
+    }
+  }
+  std::string str(const char *k, const char *d) const { auto i = kv.find(k); return i == kv.end() ? d : i->second; }
+  double num(const char *k, double d) const { auto i = kv.find(k); if (i == kv.end()) return d; char *e; double v = std::strtod(i->second.c_str(), &e); return e == i->second.c_str() || !std::isfinite(v) ? d : v; }
+};
+} // namespace n3l
