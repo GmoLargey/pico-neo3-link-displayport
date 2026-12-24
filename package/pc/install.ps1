@@ -1,4 +1,4 @@
-# Installs the Neo 3 Link DisplayPort driver for SteamVR. Needs PICO Link installed (its artwork and lens profile are copied from there). No admin rights needed.
+# Installs the Neo 3 Link DisplayPort driver for SteamVR. Needs PICO Link installed (its controller models and icons are copied from there). No admin rights needed.
 param([string]$PicoLink = "${env:ProgramFiles(x86)}\PICO Link", [string]$Target = "$env:LOCALAPPDATA\n3ldp")
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\files.ps1"

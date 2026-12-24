@@ -128,9 +128,11 @@ inline Stock decodeStock(const uint8_t *b) {
 
 // Lens model of the Neo 3 (panel 3664x1920 mounted portrait, both eyes on it). u,v run over one
 // eye's viewport on the panel; the result is where to sample that eye's rendered image.
-struct Optics { float ipd = 0.0635f, axis[4] = {0, 0, 0, 0}; };
-inline double lensPoly(double r) { // r = squared tangent of the view angle at the panel
-  static const double k[11] = {1.0, 0.346444, 0.548571, 0.012183, 0.321964, 0.80845, 1.781837, 0.000025, 0.725699, 0.739226, 0.752608};
+struct Lens { // PICO's own values; the ones in use come from distortion.ini
+  double k[11] = {1.0, 0.346444, 0.548571, 0.012183, 0.321964, 0.80845, 1.781837, 0.000025, 0.725699, 0.739226, 0.752608}, colour[6] = {-0.002894, -0.007057, 0.0062, 0.01459, -0.007586, 0.01529}, perTan = 0.040326;
+};
+struct Optics { float ipd = 0.0635f, axis[4] = {0, 0, 0, 0}; Lens lens; };
+inline double lensPoly(const double *k, double r) { // r = squared tangent of the view angle at the panel
   double s = 0; for (int i = 10; i >= 0; i--) s = s * r + k[i];
   return s;
 }
@@ -140,9 +142,9 @@ inline void distort(const Optics &o, int eye, float u, float v, float rgb[3][2])
   double x = 0.5 + 3664 * 0.5 / 1920 * ((1.0 - v) - 0.5), y = 1.0 - u; // the panel is mounted a quarter turn round
   x += (2.0 * o.axis[eye * 2] / 120.362 + (eye ? shift : -shift)) * 0.969858;
   y -= o.axis[eye * 2 + 1] / 63.07 * 0.969858;
-  const double k = 1920 * 0.5 * 0.120362 / 3664 / 0.040326;
-  double X = (2 * x - 1) * k, Y = (1 - 2 * y) * k, r = X * X + Y * Y, q = std::sqrt(r), g = lensPoly(r);
-  double s[3] = {(0.997106 - 0.007057 * r - 0.007586 * q) * g, g, (1.0062 + 0.01459 * r + 0.01529 * q) * g};
+  const double k = 1920 * 0.5 * 0.120362 / 3664 / o.lens.perTan;
+  double X = (2 * x - 1) * k, Y = (1 - 2 * y) * k, r = X * X + Y * Y, q = std::sqrt(r), g = lensPoly(o.lens.k, r); const double *c6 = o.lens.colour;
+  double s[3] = {(1 + c6[0] + c6[1] * r + c6[4] * q) * g, g, (1 + c6[2] + c6[3] * r + c6[5] * q) * g};
   for (int c = 0; c < 3; c++) { rgb[c][0] = (float)(0.5 * (1 + X * s[c] / kImageTan)); rgb[c][1] = (float)(0.5 * (1 + Y * s[c] / kImageTan)); }
 }
 
@@ -330,4 +332,10 @@ struct Config {
   std::string str(const char *k, const char *d) const { auto i = kv.find(k); return i == kv.end() ? d : i->second; }
   double num(const char *k, double d) const { auto i = kv.find(k); if (i == kv.end()) return d; char *e; double v = std::strtod(i->second.c_str(), &e); return e == i->second.c_str() || !std::isfinite(v) ? d : v; }
 };
+inline Lens lensFrom(const Config &c) { // the names used in the community's distortion.ini
+  Lens l; for (int i = 0; i < 11; i++) l.k[i] = c.num(("DISTORTION_C10_K_" + std::to_string(i)).c_str(), l.k[i]);
+  for (int i = 0; i < 6; i++) l.colour[i] = c.num(("CHROMATIC_ABERRATION_" + std::to_string(i)).c_str(), l.colour[i]);
+  if (double m = c.num("METERS_PER_TAN_ANGLE_AT_CENTER", 0); m > 0.01 && m < 0.2) l.perTan = m;
+  return l;
+}
 } // namespace n3l

@@ -26,11 +26,12 @@ typedef struct { int32_t role, pad; pico_joint_pose local, global; uint8_t rest[
 _Static_assert(sizeof(pico_pose) == 0x170 && sizeof(pico_keys) == 0x50 && sizeof(pico_tracker) == 0x48 && sizeof(pico_joint) == 0xF8, "PICO's layouts");
 
 static volatile int g_stop, g_allow_body = 1; static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static char g_status[900] = "Starting";
+static char g_problem[200]; static int32_t g_state[16]; // for the status window, see state()
 static int64_t ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000LL + t.tv_nsec; }
-static int in_dp(void) { char v[PROP_VALUE_MAX] = ""; __system_property_get("sys.pxr.dpconnection", v); return strcmp(v, "0") != 0; } // unknown counts as yes
+static int in_dp(void) { char v[PROP_VALUE_MAX] = ""; __system_property_get("sys.pxr.dpconnection", v); return strcmp(v, "0") != 0; } // the cable, already before DisplayPort mode starts. Unknown counts as yes
+static int auto_start(void) { char v[PROP_VALUE_MAX] = ""; __system_property_get("persist.streamassistant.dp_autostart", v); return !strcmp(v, "1"); } // PICO Link's "Auto-Start PICO Link"
 static int home_network(uint32_t a) { a = ntohl(a); return a >> 24 == 10 || a >> 20 == 0xAC1 || a >> 16 == 0xC0A8 || a >> 16 == 0xA9FE || a >> 24 == 127; } // never answer the internet
-static void say(const char *s) { pthread_mutex_lock(&g_lock); snprintf(g_status, sizeof g_status, "%s", s); pthread_mutex_unlock(&g_lock); }
+static void say(const char *s) { pthread_mutex_lock(&g_lock); snprintf(g_problem, sizeof g_problem, "%s", s); pthread_mutex_unlock(&g_lock); }
 
 static void *T, *C;
 static int (*p_head)(void *, int64_t, pico_pose *, pico_pose *), (*p_keys)(void *, void *), (*p_status)(void *, void *);
@@ -56,15 +57,15 @@ static int read_keys(int hand, n3l_keys *o, int *battery) {
   o->stick_v = s->rocker_v; o->stick_h = s->rocker_h; o->trigger = s->trigger_value; o->grip = s->grip_value; *battery = s->battery; return 1;
 }
 static int unit(const double *q) { double n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]; return n > 0.98 && n < 1.02; }
-static const char *touched(int bits, int hand, char *b) {
-  const char *n[5] = {hand ? "A" : "X", hand ? "B" : "Y", "stick", "trigger", "thumb rest"}; b[0] = 0;
-  for (int i = 0; i < 5; i++) if (bits >> i & 1) { if (b[0]) strcat(b, ", "); strcat(b, n[i]); }
-  return b[0] ? b : "-";
-}
 
+static volatile int g_dp, g_window;
+JNIEXPORT jboolean JNICALL Java_io_github_gmolargey_n3ldp_Link_dp(JNIEnv *e, jclass c) { (void)e; (void)c; return g_dp != 0; }
+JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_window(JNIEnv *e, jclass c, jboolean on) { (void)e; (void)c; g_window = on; }
 JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_end(JNIEnv *e, jclass c) { (void)e; (void)c; g_stop = 1; }
 JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_body(JNIEnv *e, jclass c, jboolean on) { (void)e; (void)c; g_allow_body = on; }
-JNIEXPORT jstring JNICALL Java_io_github_gmolargey_n3ldp_Link_status(JNIEnv *e, jclass c) { (void)c; char s[sizeof g_status]; pthread_mutex_lock(&g_lock); strcpy(s, g_status); pthread_mutex_unlock(&g_lock); return (*e)->NewStringUTF(e, s); }
+JNIEXPORT jstring JNICALL Java_io_github_gmolargey_n3ldp_Link_problem(JNIEnv *e, jclass c) { (void)c; char s[sizeof g_problem]; pthread_mutex_lock(&g_lock); strcpy(s, g_problem); pthread_mutex_unlock(&g_lock); return (*e)->NewStringUTF(e, s); }
+// 0 cable, 1 PICO Link's Auto-Start, 2 PC found, 3 its address, 4..6 left: on, touch bits, battery, 7..9 right, 10 trackers, 11 calibrated, 12 body tracking arrives, 13 packets a second, 14 packets that failed
+JNIEXPORT jintArray JNICALL Java_io_github_gmolargey_n3ldp_Link_state(JNIEnv *e, jclass c) { (void)c; jint v[16]; pthread_mutex_lock(&g_lock); memcpy(v, g_state, sizeof v); pthread_mutex_unlock(&g_lock); jintArray a = (*e)->NewIntArray(e, 16); if (a) (*e)->SetIntArrayRegion(e, a, 0, 16, v); return a; }
 
 JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jclass cls) {
   (void)env; (void)cls; g_stop = 0; const char *bad;
@@ -73,8 +74,9 @@ JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jcla
   int one = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one); int tos = 0xB8; setsockopt(s, IPPROTO_IP, IP_TOS, &tos, sizeof tos); // sent before downloads
   while (!g_stop && bind(s, (struct sockaddr *)&me, sizeof me)) { say("The network port is in use. Trying again."); sleep(1); }
 
+  say("");
   static struct { pico_joint j[N3W_JOINTS]; uint8_t guard[1024]; } body; n3w_data d; memset(&d, 0, sizeof d);
-  uint32_t number = 0; static n3w_pose still[N3W_JOINTS]; int64_t still_at = 0, heard = 0, slow = 0, told = 0, dp_at = 0, next = ns(); int dp = 0, on = 0, trackers = 0, calibrated = 0, has_body = 0, con[2] = {0}, battery[2] = {0}, sent = 0, rate = 0, failed = 0; int64_t rate_at = next;
+  uint32_t number = 0; static n3w_pose still[N3W_JOINTS]; int64_t still_at = 0, heard = 0, slow = 0, told = 0, dp_at = 0, next = ns(); int dp = 0, autos = 0, on = 0, trackers = 0, calibrated = 0, has_body = 0, con[2] = {0}, battery[2] = {0}, sent = 0, rate = 0, failed = 0; int64_t rate_at = next;
   while (!g_stop) {
     int64_t now = ns();
     for (int k = 0; k < 16; k++) { // who asks?
@@ -85,7 +87,7 @@ JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jcla
       pc = a; number = q.h.number; heard = now;
     }
     if (now - slow > 500000000LL) { // twice a second: what changes rarely
-      slow = now; dp = in_dp(); if (dp) dp_at = now;
+      slow = now; autos = auto_start(); g_dp = dp = in_dp(); if (dp) dp_at = now;
       int32_t st[256] = {0}; if (p_status(C, st) >= 0) { con[0] = st[0] == 1; con[1] = st[12] == 1; } // PICO writes two 0x30 byte entries
       if (p_trackers && p_state && p_body && p_start) {
         union { pico_tracker t[3]; uint8_t room[1024]; } r; memset(&r, 0, sizeof r); int32_t w[64] = {0};
@@ -119,17 +121,13 @@ JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jcla
       d.seq++; if (sendto(s, &d, d.flags & N3W_F_BODY ? sizeof d : (size_t)N3W_SHORT, 0, (struct sockaddr *)&pc, sizeof pc) > 0) sent++; else failed++;
     }
     if (now - rate_at > 1000000000LL) { rate = (int)(sent * 1000000000LL / (now - rate_at)); sent = 0; rate_at = now; }
-    if (now - told > 150000000LL) { // the status window
-      told = now; char b[sizeof g_status], ip[32] = "", l[64], r[64]; if (peer) inet_ntop(AF_INET, &pc.sin_addr, ip, sizeof ip);
-      snprintf(b, sizeof b, "DisplayPort mode: %s\nPC: %s%s\n\nLeft controller: %s   touching: %s\nRight controller: %s   touching: %s\n\nMotion trackers: %d connected%s", dp ? "on" : "off (nothing is sent)",
-               peer ? "found, " : "not found yet. Start SteamVR.", ip, con[0] ? "on" : "off", touched(d.keys[0].touch, 0, l), con[1] ? "on" : "off", touched(d.keys[1].touch, 1, r), trackers,
-               !trackers ? "" : !g_allow_body ? ", switched off below" : !calibrated ? ", NOT calibrated yet: use the button below" : has_body ? ", body tracking works" : dp ? ", calibrated" : ", calibrated, starts in DisplayPort mode");
-      if (busy) { size_t n = strlen(b); snprintf(b + n, sizeof b - n, "\n\nSending %d times a second%s", rate, failed ? " (some packets could not be sent)" : ""); }
-      say(b);
+    if (now - told > 100000000LL) {
+      told = now; int32_t v[16] = {dp, autos, peer, (int32_t)pc.sin_addr.s_addr, con[0], d.keys[0].touch, battery[0], con[1], d.keys[1].touch, battery[1], trackers, calibrated, has_body, rate, failed};
+      pthread_mutex_lock(&g_lock); memcpy(g_state, v, sizeof v); pthread_mutex_unlock(&g_lock);
     }
-    next += busy ? 10000000 : 50000000; int64_t left = next - ns(); // 100 times a second
+    next += busy ? 10000000 : dp || g_window ? 50000000 : 1000000000; int64_t left = next - ns(); // 100 times a second, hardly ever when there is nothing to do
     if (left > 0) usleep((useconds_t)(left / 1000)); else next = ns();
   }
   if (on && p_start) p_start(T, getpid(), 0);
-  close(s); say("Stopped");
+  close(s); g_dp = 0;
 }

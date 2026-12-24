@@ -1,58 +1,52 @@
-NEO 3 LINK DISPLAYPORT DRIVER (beta) - no root needed
+NEO 3 LINK COMMUNITY DISPLAYPORT DRIVER (beta) by GmoLargey - no root needed
 
 YOU NEED
-  - Pico Neo 3 Link with its DisplayPort cable, USB debugging on
+  - Pico Neo 3 Link with its DisplayPort cable
   - The headset's Wi-Fi and the PC on the same home network (only for touch and body tracking)
-  - Windows 10 or 11 with SteamVR (started at least once) and PICO Link installed
-  - Google's adb tool. Open the Start menu, type powershell, press Enter and run:
-        winget install Google.PlatformTools
+  - Windows 10 or 11 with SteamVR (started at least once)
+  - PICO Link installed on the PC, from https://www.picoxr.com/uk/products/neo3-link
+    (the program on PICO's software page is a different one). It never has to be opened.
 
 INSTALL (once)
-  Unpack the whole zip first and close SteamVR.
-
-  1. Connect the headset by USB. Do NOT start DisplayPort mode yet.
-     Double-click "1 - Install on headset".
-     In the headset choose Allow (USB debugging) if it asks.
-     If the installer has already stopped by then, start it again.
-     Rooted headset: also choose Grant (Magisk). You get a helper that uses the cable instead of Wi-Fi.
-
-  2. Double-click "2 - Install on PC".
+  1. Unpack the whole zip first. Close SteamVR and PICO Link.
+  2. Double-click "Neo 3 Link".
+     Windows warns because the file is not signed: More info > Run anyway.
+  3. This PC: press Install.
+  4. Headset: connect it by USB, do NOT start DisplayPort mode yet, and press Install.
+     In the headset choose Allow (USB debugging) if it asks. Rooted headset: also choose Grant (Magisk).
+     No USB debugging? Press "Install it yourself", copy the file to the headset, then open File Manager
+     in the headset, choose APKs and press Install.
+  Afterwards "Neo 3 Link" is on the desktop and in the Start menu, and you can delete this folder.
 
 PLAY
-  1. Open "Neo 3 Link touch and trackers" on the headset (look under unknown sources).
-     You can leave it right away. Open it again after every restart of the headset.
-     Rooted headset: you need it only for motion trackers.
-  2. Start DisplayPort mode, then start SteamVR.
+  1. On the headset open "Neo 3 Link touch and trackers" (look under unknown sources).
+     Do this again after every restart of the headset.
+  2. Plug in the DisplayPort cable, press "Start DisplayPort mode" in the app and choose "Turn On".
+  3. Press "Start SteamVR" in the window on the PC, or switch on that it starts by itself.
+  Back to the headset's own menus: press the top button on the right side of the headset.
 
-  IMPORTANT
-  - Open our app BEFORE DisplayPort mode starts. If PICO Link on the headset starts it by itself when the
-    cable is connected, turn that switch off, or open our app first and plug the cable in afterwards.
+IMPORTANT
+  - Keep PICO Link's automatic start OFF, or the headset goes black before you can open our app:
+      PICO Link on the headset > gear > Auto-Start PICO Link: off
+      Question "Start DP Connection": leave "Turn on automatically next time" unticked
     Without the app you still have picture, tracking and buttons, but no touch and no body tracking.
-  - Start SteamVR directly. Keep PICO Link on the PC installed but closed: opening it can put its own driver back.
-    If that happens, close SteamVR and do step 2 again.
-  - 72 or 90 Hz: choose 90 once in PICO Link on the PC, close it and do step 2 again.
-
-BODY TRACKING (PICO Motion Trackers)
-  Pair and calibrate them for full body tracking with the button in the app.
-  Hips, knees and feet then appear in SteamVR as trackers.
-
-SETTINGS
-  %LOCALAPPDATA%\n3ldp\n3ldp.ini   (paste this into the Start menu)
-  World moves WITH your head: raise vsyncToPhotonsMs. AGAINST your head: lower it.
-  The app says "PC not found yet" while SteamVR runs? Type the address it shows after headsetAddress =
-
-  Faster games: start SteamVR, double-click "Adjust hidden area" and follow the window.
-  Games that support it then skip the corners you can't see. Off until you set it.
+  - Keep PICO Link on the PC installed but closed: opening it can put its own driver back.
+    The window then shows "Repair".
+  - 72 or 90 Hz: choose it in the window under "Advanced configuration", with the DisplayPort cable plugged in and
+    SteamVR closed. The headset goes back to its own menus: start DisplayPort mode again, then SteamVR.
 
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
 
 UPDATE FROM AN EARLIER BETA
-  Close SteamVR and the mirror window, then do both install steps again.
+  Close SteamVR and the mirror window, start the new "Neo 3 Link" and press Update in both places.
   Your settings are kept.
 
 REMOVE
-  Close SteamVR, then double-click "Uninstall from PC" and "Uninstall from headset".
+  Open "Neo 3 Link" and choose "Remove from PC" and "Remove from headset" at the bottom.
+
+PREFER TO INSTALL WITHOUT THE WINDOW?
+  The folder "files" has the same steps as separate files to double-click.
 
 Full guide and help with problems:
   https://github.com/GmoLargey/pico-neo3-link-displayport
