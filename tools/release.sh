@@ -1,11 +1,11 @@
 #!/bin/bash
 [ -f package/headset/n3ldp.apk ] || { echo "run tools/build_app.sh first"; exit 1; }
 # Makes the download (zip) and the public source tree in build/release ("public": only the source tree). Run from the project root in Git Bash, after tools/build.sh.
-set -e; V=$(sed -n 's/^version=//p' package/headset/module/module.prop | tr -d '\r'); O=build/release; N=Neo3Link-DisplayPort-$V
+set -e; ver() { grep -oE "[ ,]$1 = \"[^\"]+" src/window/headset.cs | cut -d'"' -f2; }; V=$(ver Version); A=$(ver AppVersion); grep -q "versionName=\"$A\"" src/app/AndroidManifest.xml; O=build/release; N=Neo3Link-DisplayPort-$V
 rm -rf "$O/public"; mkdir -p "$O/public"
 if [ "$1" != public ]; then rm -rf "$O/$N" "$O/$N.zip"; mkdir -p "$O/$N/files"
 [ -f "package/Neo 3 Link.exe" ] || { echo "run tools/build_window.sh first"; exit 1; }
-cp -r package/. "$O/$N/files/"; mv "$O/$N/files/Neo 3 Link.exe" "$O/$N/"; cp package/headset/n3ldp.apk "$O/Neo3Link-headset-app-$V.apk" # also offered alone, for the headset's own browser
+cp -r package/. "$O/$N/files/"; mv "$O/$N/files/Neo 3 Link.exe" "$O/$N/"; cp package/headset/n3ldp.apk "$O/Neo3Link-headset-app-$A.apk" # also offered alone, for the headset's own browser
  # one thing to click at the top
  cp LICENSE "$O/$N/LICENSE.txt"; cp THIRD-PARTY.txt "$O/$N/"; cp tools/README-download.txt "$O/$N/READ ME FIRST.txt"
 sed -i 's/$/\r/' "$O/$N/LICENSE.txt" "$O/$N/THIRD-PARTY.txt" "$O/$N/READ ME FIRST.txt"

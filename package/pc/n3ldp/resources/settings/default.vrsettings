@@ -1,3 +1,18 @@
 {
-  "driver_n3ldp": { "enable": true, "loadPriority": 2000 }
+ "driver_n3ldp": {
+  "enable": true,
+  "loadPriority": 2000,
+  "bodyHips": true,
+  "bodyFeet": true,
+  "bodyKnees": true,
+  "bodyChest": false,
+  "bodyElbows": false,
+  "headsetSound": true,
+  "ignoreStuckThumb": true,
+  "vibrationPercent": 100,
+  "stickDeadzonePercent": 4,
+  "hiddenArea": 141,
+  "pictureTimingMs": 14,
+  "renderResolution": 1.5
+ }
 }

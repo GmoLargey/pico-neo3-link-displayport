@@ -1,0 +1,37 @@
+// The driver's page in SteamVR's own settings (resources/settings/settingsschema.vrsettings). n3ldp.ini stays the one place where the
+// settings live: the page shows its values, and what is changed on the page is written back into it.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+namespace n3l {
+// A slider's limits and its snap point have to be SteamVR paths ("/driver_n3ldp/<key>/min") that the driver fills: SteamVR looks them up even
+// if the page has plain numbers or nothing there, and its settings window then fails and turns black (seen with 2.19.7).
+struct PageRow {
+  const char *key, *ini;   // name in SteamVR's section driver_n3ldp, and in n3ldp.ini
+  bool sw; double def;     // a switch or a slider; the value in n3ldp.ini if it says nothing, also where the slider snaps
+  double mul; int lo, hi, decimals; // the slider goes from lo to hi, which is the value in n3ldp.ini * mul
+  bool offAtEnd;           // the right end is off, 0 in n3ldp.ini
+};
+#ifdef _WIN32
+constexpr double kPageScale = 1.5; constexpr int kPageScaleMin = 1;
+#else
+constexpr double kPageScale = 0.8; constexpr int kPageScaleMin = 0; // the Deck starts below 1, and the limit has to be a whole number
+#endif
+const PageRow kPage[] = {
+  {"bodyHips", "bodyHips", true, 1}, {"bodyFeet", "bodyFeet", true, 1}, {"bodyKnees", "bodyKnees", true, 1}, {"bodyChest", "bodyChest", true, 0}, {"bodyElbows", "bodyElbows", true, 0},
+  {"headsetSound", "headsetSound", true, 1}, {"ignoreStuckThumb", "stuckThumbrestMs", true, 500},
+  {"vibrationPercent", "hapticStrength", false, 1, 100, 0, 100, 0}, {"stickDeadzonePercent", "stickDeadzone", false, 0.04, 100, 0, 20, 0},
+  {"hiddenArea", "hiddenAreaSize", false, 0, 1, 80, 141, 0, true}, {"pictureTimingMs", "vsyncToPhotonsMs", false, 14, 1, 5, 30, 1}, {"renderResolution", "renderScale", false, kPageScale, 1, kPageScaleMin, 4, 1}};
+constexpr int kPageRows = sizeof kPage / sizeof kPage[0];
+
+inline double pageShown(const PageRow &r, double ini) { return r.sw ? ini != 0 : r.offAtEnd && (ini <= 0 || ini * r.mul >= r.hi) ? r.hi : ini * r.mul; }
+inline double pageIni(const PageRow &r, double shown) {
+  if (r.sw) return shown != 0 ? r.def > 1 ? r.def : 1 : 0;
+  const double k = r.decimals ? 10 : 1, v = std::clamp(std::round(shown * k) / k, (double)r.lo, (double)r.hi);
+  return r.offAtEnd && v >= r.hi ? 0 : !strcmp(r.key, "renderResolution") ? std::max(v, 0.5) : v / r.mul;
+}
+inline bool pageSame(double a, double b) { return std::fabs(a - b) < 0.0005; }
+inline uint32_t eyePixels(int full, double scale) { return (uint32_t)(full * scale / 4 + 1e-6) * 4; } // what SteamVR is told for one eye, of the panel's 1832 x 1920
+} // namespace n3l

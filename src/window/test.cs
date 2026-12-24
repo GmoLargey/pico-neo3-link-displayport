@@ -5,7 +5,7 @@ static class Test {
     if (a[0] == "--test-icon") { using (var f = File.Create(a[1])) { var w = new BinaryWriter(f); int[] n = { 16, 24, 32, 48, 256 }; var png = new List<byte[]>(); foreach (int k in n) using (var b = Art.Draw(k)) using (var m = new MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); png.Add(m.ToArray()); }
       w.Write((short)0); w.Write((short)1); w.Write((short)n.Length); int at = 6 + 16 * n.Length; for (int i = 0; i < n.Length; i++) { w.Write((byte)n[i]); w.Write((byte)n[i]); w.Write((short)0); w.Write((short)1); w.Write((short)32); w.Write(png[i].Length); w.Write(at); at += png[i].Length; } foreach (var p in png) w.Write(p); } return 0; }
     if (a[0] == "--test-shots") {
-      Func<State> good = () => new State { SteamVR = true, PicoLink = true, Installed = true, Current = true, Adb = "adb", Usb = "device", App = Pc.Version, AppSeen = Pc.Version };
+      Func<State> good = () => new State { SteamVR = true, PicoLink = true, Installed = true, Current = true, Adb = "adb", Usb = "device", App = Pc.AppVersion, AppSeen = Pc.AppVersion };
       var l = new List<State>(); l.Add(new State { SteamVR = true, PicoLink = true }); l.Add(new State { SteamVR = true }); var s = good(); s.Usb = ""; s.Cable = s.Dp = true; l.Add(s); s = good(); s.AutoDp = true; s.PicoLinkRuns = true; l.Add(s); s = good(); s.PicoBack = true; s.App = s.AppSeen = "1.0.0-beta.3"; l.Add(s); s = good(); s.Usb = s.AppSeen = ""; l.Add(s); s = good(); s.Cable = s.Dp = true; s.Rate = 90; l.Add(s); s = good(); s.Cable = s.Dp = s.VrRuns = true; s.Xr = "Virtual Desktop"; l.Add(s);
       for (int i = 0; i < l.Count; i++) { var w = new Win(); w.Show(l[i]); w.Shot(Path.Combine(a[1], "win" + i + ".png")); } return 0;
     }
