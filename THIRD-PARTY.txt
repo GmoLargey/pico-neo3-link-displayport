@@ -34,15 +34,12 @@ Parts by others
    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-2. PICO and GmoLargey's custom driver pack
-   These files come from GmoLargey's custom DisplayPort driver pack, which is shared with PICO's permission. They are not covered
-   by the GPL:
-     package/pc/skins                      controller textures, changed from PICO's
+2. GmoLargey's custom driver pack
+   Two settings files come from it. Their values started from PICO Link's and were corrected by GmoLargey:
      package/pc/n3ldp/distortion.ini       lens profile
-     package/pc/n3ldp/resources/input/vrcompositor_bindings_pico.json   menu binding, changed from PICO's
-   No program files from PICO are included. The controller model and the icons are our own. If PICO Link is on your PC, the
-   installer also copies PICO's controller models from there. They are only shown with picoControllerModel = 1 in n3ldp.ini. The controller profile was written to match PICO Link's, so that saved bindings keep
-   working. "PICO" and "Neo 3 Link" are names of their owner.
+     package/pc/n3ldp/resources/input/vrcompositor_bindings_pico.json   layout for SteamVR's menus
+   They are not covered by the GPL. No programs, models or pictures from PICO are included or used. The controller profile was
+   written to match PICO Link's, so that saved bindings keep working. "PICO" and "Neo 3 Link" are names of their owner.
 
 3. AMD FidelityFX CAS (Advanced Micro Devices, Inc.)
    The sharpening in src/driver/picture.hlsl uses the method of FidelityFX Contrast Adaptive Sharpening, written anew for this driver. AMD's licence:
