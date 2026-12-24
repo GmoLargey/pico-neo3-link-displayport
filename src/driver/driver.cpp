@@ -24,12 +24,10 @@ namespace {
 vr::IVRDriverContext *g_ctx; vr::IVRServerDriverHost *g_host; vr::IVRProperties *g_props; vr::IVRDriverInput *g_input; vr::IVRDriverLog *g_log; vr::IVRSettings *g_settings;
 void logf(const char *f, ...) {
   char b[512]; va_list a; va_start(a, f); vsnprintf(b, sizeof b - 1, f, a); va_end(a); // SteamVR puts the driver name in front
-  strcat_s(b, "\n"); if (g_log) g_log->Log(b);
+  size_t n = strlen(b); b[n] = '\n'; b[n + 1] = 0; if (g_log) g_log->Log(b);
 }
-std::wstring moduleDir() {
-  HMODULE m; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&moduleDir, &m);
-  wchar_t p[MAX_PATH]; GetModuleFileNameW(m, p, MAX_PATH); std::wstring s = p; return s.substr(0, s.find_last_of(L'\\'));
-}
+std::filesystem::path home() { static const char here = 0; return moduleDir(&here) / ".." / ".."; } // the folder with n3ldp.ini
+bool ours(const std::string &file) { std::error_code e; return std::filesystem::exists(home() / "resources" / file, e); } // PICO's models and icons are not part of the Linux package: SteamVR's own stand in
 
 // Body parts shown to SteamVR as trackers. The setting switches each on or off; role is what SteamVR calls it.
 struct Part { const char *name, *role, *type, *setting; int joint; bool on; };
@@ -54,7 +52,7 @@ struct Settings {
     s.sensor = {c.num("sensorX", -0.057), c.num("sensorY", -0.014), c.num("sensorZ", -0.057)}; s.winW = (int)c.num("testWindowWidth", 0); s.winH = (int)c.num("testWindowHeight", 0);
     s.ctrlOff[0] = {c.num("controllerX", -0.003), c.num("controllerY", -0.03), c.num("controllerZ", -0.045)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 1) != 0;
     s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
-    s.wifi = c.num("headsetApp", 1) != 0; strncpy_s(s.address, c.str("headsetAddress", "").c_str(), _TRUNCATE); for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;
+    s.wifi = c.num("headsetApp", 1) != 0; snprintf(s.address, sizeof s.address, "%s", c.str("headsetAddress", "").c_str()); for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;
     s.mask = c.num("hiddenAreaSize", 0) / 100; s.mask = s.mask <= 0 || s.mask >= kMaskOff ? 0 : std::max(s.mask, kMaskMin);
     return s;
   }
@@ -111,8 +109,11 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     setU(c, vr::Prop_CurrentUniverseId, 12); // the universe PICO's driver uses, so an existing room setup still applies
     if (s.window) setB(c, vr::Prop_DisplayDebugMode, true); // tests: without it the compositor paints a desktop window red
     else setI(c, vr::Prop_EdidVendorID, 0x3241); // how the compositor finds the panel for direct mode
+#ifndef _WIN32
+    if (!s.window) setI(c, vr::Prop_EdidProductID, 8);
+#endif
     const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
-    for (int k = 0; k < 8; k++) setS(c, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + k), std::string("{n3ldp}/icons/headset_") + st[k] + ".png");
+    for (int k = 0; k < 8; k++) setS(c, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + k), ours("icons/headset_ready.png") ? std::string("{n3ldp}/icons/headset_") + st[k] + ".png" : std::string("{htc}/icons/headset_status_") + st[k] + (strstr(st[k], "searching") ? ".gif" : ".png"));
     // Without this SteamVR switches the picture off as soon as the head is held still for a few seconds.
     g_input->CreateBooleanComponent(c, "/proximity", &worn_); g_input->UpdateBooleanComponent(worn_, wornNow_, 0);
     id = i; applyIpd(); applyMask(cfg().mask); return 0;
@@ -175,10 +176,10 @@ struct Controller : vr::ITrackedDeviceServerDriver {
     uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const std::string side = hand ? "right" : "left";
     setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, "Pico Neo 3 Controller"); setS(k, vr::Prop_SerialNumber, serial());
     setS(k, vr::Prop_ControllerType, "pico_controller"); setS(k, vr::Prop_InputProfilePath, "{n3ldp}/input/n3ldp_controller_profile.json");
-    setS(k, vr::Prop_RenderModelName, "{n3ldp}/rendermodels/pico_neo3_" + side + "controller"); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
+    setS(k, vr::Prop_RenderModelName, ours("rendermodels/pico_neo3_" + side + "controller") ? "{n3ldp}/rendermodels/pico_neo3_" + side + "controller" : "oculus_quest2_controller_" + side); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
     setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, true);
     const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
-    for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), "{n3ldp}/icons/" + side + "_controller_" + st[n] + ".png");
+    for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), ours("icons/" + side + "_controller_ready.png") ? "{n3ldp}/icons/" + side + "_controller_" + st[n] + ".png" : std::string("{htc}/icons/controller_status_") + st[n] + (strstr(st[n], "searching") ? ".gif" : ".png"));
     const char *btn[NB] = {"/input/system/click", "/input/application_menu/click", hand ? "/input/a/click" : "/input/x/click", hand ? "/input/b/click" : "/input/y/click",
                            "/input/joystick/click", "/input/trigger/click", "/input/grip/click", hand ? "/input/a/touch" : "/input/x/touch", hand ? "/input/b/touch" : "/input/y/touch",
                            "/input/joystick/touch", "/input/trigger/touch", "/input/grip/touch", "/input/thumbrest/touch"};
@@ -262,7 +263,7 @@ public:
     if (s.ipd > 0) hmd.optics.ipd = (float)s.ipd;
     for (int i = 0; i < kPartCount; i++) body[i].reset(new Tracker(i));
     if (s.wifi && !wifi_.start(s.address, [this](const n3w_data &d, bool any, double now) { fromApp(d, any, now); }, [](int found, const char *a) { logf(found ? "headset app found at %s" : "headset app at %s stopped answering", a); })) logf("no network for the headset app");
-    run_ = true; reader_ = std::thread([this] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); readLoop(); }); writer_ = std::thread([this] { writeLoop(); }); return true;
+    run_ = true; reader_ = std::thread([this] { urgentThread(); readLoop(); }); writer_ = std::thread([this] { writeLoop(); }); return true;
   }
   void stop() {
     wifi_.stop(); if (!run_) return;
@@ -345,10 +346,11 @@ private:
   }
   bool helperFresh(double now) const { return xHead_ > 0 && now - xHead_ < 0.5; }
   void readLoop() {
-    bool open = false; int stage = 0, asked = 0; double at = 0, lastData = 0; bool haveHead = false; uint8_t p[N3L_PAYLOAD];
+    const double born = nowSeconds(); bool open = false, told = false; int stage = 0, asked = 0; double at = 0, lastData = 0; bool haveHead = false; uint8_t p[N3L_PAYLOAD];
     while (run_) {
       if (!open) {
         { std::lock_guard l(wl_); open = tx_->open(); }
+        if (!open && !told) if (auto *h = dynamic_cast<HidTransport *>(tx_.get()); h && h->denied) told = true, logf("the headset is there but may not be opened: the rule for /dev/hidraw is missing, run the installer again");
         if (!open) { idle(nowSeconds()); Sleep(250); continue; }
         logf("headset link opened"); openedAt_ = nowSeconds(); stage = asked = 0; buzzKnown_ = false; buzzPlayed_ = -1; pts_.clear(); have_.clear(); left_ = 0; haveHead = false; at = lastData = nowSeconds();
         request(0); // ask for lens calibration and boundary, as PICO's driver does
@@ -363,8 +365,7 @@ private:
       if (stage == 1 && now - lastData > 3.0) { if (haveHead) logf("no tracking data, asking again"); haveHead = false; request(0); stage = 0; at = now; pts_.clear(); have_.clear(); left_ = 0; }
       idle(now);
     }
-    FILETIME a, b, k, u; GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u); GetSystemTimeAsFileTime(&b); auto f = [](FILETIME t) { return (double)((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) * 1e-7; };
-    logf("link thread used %.2f s of CPU in %.0f s", f(k) + f(u), f(b) - f(a));
+    logf("link thread used %.2f s of CPU in %.0f s", threadCpuSeconds(), nowSeconds() - born);
   }
   // tuneWithControllers = 1: hold both grips and push the right stick up or down to change the panel latency by 1 ms.
   // A pulse on the right hand means raised, on the left lowered. Letting go of the grips saves it.
@@ -477,12 +478,11 @@ private:
 
 // ---------------------------------------------------------------- provider
 class Provider : public vr::IServerTrackedDeviceProvider {
-  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0;
+  std::unique_ptr<Session> s_; std::filesystem::path ini_; std::filesystem::file_time_type iniTime_{}; bool iniRead_ = false; double nextCheck_ = 0; bool added_[2]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0;
 
   bool loadIni() { // true if it changed
-    WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &a);
-    if (iniTime_.dwLowDateTime && !CompareFileTime(&a.ftLastWriteTime, &iniTime_)) return false;
-    iniTime_ = a.ftLastWriteTime; std::ifstream f(ini_, std::ios::binary); std::stringstream t; t << f.rdbuf();
+    std::error_code e; auto at = std::filesystem::last_write_time(ini_, e); if (iniRead_ && at == iniTime_) return false;
+    iniRead_ = true; iniTime_ = at; std::ifstream f(ini_, std::ios::binary); std::stringstream t; t << f.rdbuf();
     Config c; c.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(c); return true;
   }
   void save(const std::string &key, double value) { // rewrites the one line, keeps the rest of the file
@@ -490,7 +490,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     char v[64]; snprintf(v, sizeof v, "%s = %.1f", key.c_str(), value); size_t a = t.rfind("\n" + key + " "), e;
     if (a == std::string::npos) t += std::string("\n") + v + "\n"; else { a++; e = t.find_first_of("\r\n", a); t.replace(a, (e == std::string::npos ? t.size() : e) - a, v); }
     { std::ofstream f(ini_, std::ios::binary | std::ios::trunc); f << t; }
-    WIN32_FILE_ATTRIBUTE_DATA d{}; if (GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &d)) iniTime_ = d.ftLastWriteTime; // not an edit: reloading it would undo pushes made since
+    std::error_code x; iniTime_ = std::filesystem::last_write_time(ini_, x); // not an edit: reloading it would undo pushes made since
     logf("saved %s", v);
   }
   int boundaryNo_ = 0;
@@ -508,7 +508,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
       j << (i ? "," : "") << "[[" << a.first << ",0," << a.second << "],[" << a.first << ",2.43," << a.second << "],[" << b.first << ",2.43," << b.second << "],[" << b.first << ",0," << b.second << "]]";
     }
     j << "]}]}";
-    char dir[MAX_PATH]; GetTempPathA(MAX_PATH, dir); std::string f = std::string(dir) + "n3ldp_boundary" + (++boundaryNo_ & 1 ? "1" : "2") + ".vrchap"; std::ofstream(f, std::ios::binary) << j.str();
+    std::error_code x; std::string f = (std::filesystem::temp_directory_path(x) / "n3ldp_boundary").string() + (++boundaryNo_ & 1 ? "1" : "2") + ".vrchap"; std::ofstream(f, std::ios::binary) << j.str();
     s_->hmd.boundaryFile = f; if (active) setS(s_->hmd.c, vr::Prop_DriverProvidedChaperonePath, f); // a new name makes SteamVR read it again
     logf("room boundary from the headset: %zu points", p.size());
   }
@@ -519,10 +519,10 @@ public:
     g_props = (vr::IVRProperties *)ctx->GetGenericInterface(vr::IVRProperties::Version); g_input = (vr::IVRDriverInput *)ctx->GetGenericInterface(vr::IVRDriverInput::Version);
     g_settings = (vr::IVRSettings *)ctx->GetGenericInterface(vr::IVRSettings::Version);
     if (!g_host || !g_props || !g_input) return vr::VRInitError_Init_InterfaceNotFound;
-    std::wstring dir = moduleDir(); ini_ = dir + L"\\..\\..\\n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons;
+    ini_ = home() / "n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons;
     if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
     s_.reset(new Session);
-    { std::ifstream f(dir + L"\\..\\..\\distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }
+    { std::ifstream f(home() / "distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }
     s_->start();
     for (int i = 0; i < 200 && !(s_->gotAxis && s_->boundaryDirty && s_->gotIpd); i++) Sleep(10); // have lens calibration and boundary before SteamVR asks for them
     s_->opticsDirty = false; if (s_->boundaryDirty.exchange(false)) applyBoundary(false);
@@ -565,7 +565,7 @@ public:
 } g_provider;
 } // namespace
 
-extern "C" __declspec(dllexport) void *HmdDriverFactory(const char *name, int *err) {
+N3L_EXPORT void *HmdDriverFactory(const char *name, int *err) {
   if (!strcmp(name, vr::IServerTrackedDeviceProvider::Version)) return static_cast<vr::IServerTrackedDeviceProvider *>(&g_provider);
   if (err) *err = vr::VRInitError_Init_InterfaceNotFound;
   return nullptr;

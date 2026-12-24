@@ -1,8 +1,9 @@
 // The refresh rate the headset's display announces, read from the graphics card. The headset only ever offers the one it was started with (72 or 90 Hz).
 #pragma once
-#include <windows.h>
+#include "platform.h"
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 
 namespace n3l {
 inline double edidRate(const uint8_t *e) { // e: 256 bytes. The only mode is a DisplayID detailed timing in the second block.
@@ -10,6 +11,7 @@ inline double edidRate(const uint8_t *e) { // e: 256 bytes. The only mode is a D
   const uint8_t *t = e + 136; auto w = [&](int i) { return (t[i] | t[i + 1] << 8) + 1.0; };
   return ((t[0] | t[1] << 8 | t[2] << 16) + 1) * 10000.0 / ((w(4) + w(6)) * (w(12) + w(14)));
 }
+#ifdef _WIN32
 inline double displayRate() { // 0 if unknown, for example with another make of graphics card
   HMODULE dll = LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); if (!dll) return 0; // stays loaded, SteamVR uses it too
   auto query = (void *(*)(uint32_t))GetProcAddress(dll, "nvapi_QueryInterface"); if (!query) return 0;
@@ -29,4 +31,12 @@ inline double displayRate() { // 0 if unknown, for example with another make of 
   }
   return 0;
 }
+#else
+inline double displayRate(const std::filesystem::path &sys = "/sys/class/drm") { // the kernel shows every connector's description
+  std::error_code e; for (auto &x : std::filesystem::directory_iterator(sys, e)) {
+    uint8_t d[256]{}; std::ifstream f(x.path() / "edid", std::ios::binary); if (f.read((char *)d, sizeof d)) if (double r = edidRate(d)) return r;
+  }
+  return 0;
+}
+#endif
 }

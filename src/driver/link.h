@@ -1,21 +1,18 @@
 // Transports to the headset: the USB HID interface on the DisplayPort cable, or UDP on localhost for tests.
 #pragma once
-#define _WINSOCK_DEPRECATED_NO_WARNINGS
-#include <winsock2.h>
-#include <windows.h>
+#include "platform.h"
+#ifdef _WIN32
 #include <hidsdi.h>
 #include <setupapi.h>
+#endif
+#include <algorithm>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
 #include "../common/n3ldp_protocol.h"
 
 namespace n3l {
-inline double nowSeconds() {
-  static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1.0 / (double)q.QuadPart; }();
-  LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart * f;
-}
-
 struct Transport {
   virtual ~Transport() = default;
   virtual bool open() = 0;
@@ -24,10 +21,12 @@ struct Transport {
   virtual bool write(const uint8_t *payload, size_t n) = 0;        // called from one thread at a time
 };
 
+#ifdef _WIN32
 class HidTransport : public Transport {
   HANDLE h_ = INVALID_HANDLE_VALUE, re_ = CreateEventW(0, TRUE, FALSE, 0), we_ = CreateEventW(0, TRUE, FALSE, 0);
   OVERLAPPED ro_{}, wo_{}; bool pending_ = false; std::vector<uint8_t> in_, out_; DWORD inLen_ = 0, outLen_ = 0;
 public:
+  bool denied = false; // Windows lets every user open it
   ~HidTransport() override { close(); CloseHandle(re_); CloseHandle(we_); }
   static std::vector<std::wstring> paths() {
     std::vector<std::wstring> r; GUID g; HidD_GetHidGuid(&g);
@@ -87,6 +86,11 @@ public:
     return GetOverlappedResult(h, &wo_, &w, FALSE) != 0;
   }
 };
+#else
+} // namespace n3l
+#include "hid_linux.h"
+namespace n3l {
+#endif
 
 class UdpTransport : public Transport { // testing only: one 64 byte report per datagram, localhost only
   SOCKET s_ = INVALID_SOCKET; int port_; sockaddr_in peer_{}; bool have_ = false;
@@ -96,16 +100,16 @@ public:
   bool open() override {
     close(); s_ = socket(AF_INET, SOCK_DGRAM, 0); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((u_short)port_); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(s_, (sockaddr *)&a, sizeof a)) { close(); return false; }
-    fd_set f; FD_ZERO(&f); FD_SET(s_, &f); timeval t{0, 300000}; char b[128]; int al = sizeof peer_; // the first datagram tells where to answer
-    have_ = select(0, &f, 0, 0, &t) > 0 && recvfrom(s_, b, sizeof b, 0, (sockaddr *)&peer_, &al) > 0;
+    fd_set f; FD_ZERO(&f); FD_SET(s_, &f); timeval t{0, 300000}; char b[128]; socklen_t al = sizeof peer_; // the first datagram tells where to answer
+    have_ = select((int)s_ + 1, &f, 0, 0, &t) > 0 && recvfrom(s_, b, sizeof b, 0, (sockaddr *)&peer_, &al) > 0;
     if (!have_) close();
     return have_;
   }
   void close() override { if (s_ != INVALID_SOCKET) closesocket(s_); s_ = INVALID_SOCKET; }
   int read(uint8_t *payload, int ms) override {
     fd_set f; FD_ZERO(&f); FD_SET(s_, &f); timeval t{ms / 1000, ms % 1000 * 1000};
-    if (select(0, &f, 0, 0, &t) <= 0) return 0;
-    uint8_t b[128]; int al = sizeof peer_, n = recvfrom(s_, (char *)b, sizeof b, 0, (sockaddr *)&peer_, &al);
+    if (select((int)s_ + 1, &f, 0, 0, &t) <= 0) return 0;
+    uint8_t b[128]; socklen_t al = sizeof peer_; int n = (int)recvfrom(s_, (char *)b, sizeof b, 0, (sockaddr *)&peer_, &al);
     if (n < 0) return 0; // a closed peer reports here; keep listening
     have_ = true; if (n != 64 || b[0] != N3L_REPORT_ID) return 0;
     memcpy(payload, b + 1, N3L_PAYLOAD); return 1;
