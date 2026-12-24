@@ -4,7 +4,7 @@
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
-**[⬇ Download](../../releases)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download](../../releases/tag/v1.0.0-beta.4)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -16,19 +16,19 @@
 ## What you need
 
 - **Pico Neo 3 Link** with its DisplayPort cable, on the same home network as your PC
-- **Windows 10 or 11** with **SteamVR**, started at least once
+- **Windows 10 or 11** with **SteamVR**, started at least once. On a Steam Deck or another Linux PC, see the experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has run once on my Steam Deck
 - **PICO Link** installed on the PC. Get it from the [Neo 3 Link page](https://www.picoxr.com/uk/products/neo3-link). The program on PICO's general software page is a different one. You only install it: it puts the files our driver needs on your PC, and never has to be opened.
 
 ## Install
 
-1. Download the zip from [Releases](../../releases), right-click it and choose **Extract All**.
+1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.4), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
+**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.4) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
 
 ## Play
 

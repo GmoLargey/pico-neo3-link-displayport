@@ -1,6 +1,7 @@
 // The small part of Valve's OpenVR driver ABI this driver needs, declared from its documented
 // interface versions. Layouts are asserted below and exercised against a real vrserver in tests.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 namespace vr {
 struct HmdQuaternion_t { double w, x, y, z; };
@@ -31,7 +32,7 @@ enum Prop : int32_t {
   Prop_DeviceProvidesBatteryStatus = 1026, Prop_DeviceClass = 1029, Prop_HasCamera = 1030, Prop_DriverVersion = 1031,
   Prop_RegisteredDeviceType = 1036, Prop_InputProfilePath = 1037,
   Prop_SecondsFromVsyncToPhotons = 2001, Prop_DisplayFrequency = 2002, Prop_UserIpdMeters = 2003,
-  Prop_CurrentUniverseId = 2004, Prop_IsOnDesktop = 2007, Prop_EdidVendorID = 2011, Prop_UserHeadToEyeDepthMeters = 2026,
+  Prop_CurrentUniverseId = 2004, Prop_IsOnDesktop = 2007, Prop_EdidVendorID = 2011, Prop_EdidProductID = 2015, Prop_UserHeadToEyeDepthMeters = 2026,
   Prop_DisplayDebugMode = 2044, Prop_DriverProvidedChaperonePath = 2048,
   Prop_ControllerRoleHint = 3007, Prop_NamedIconPathDeviceOff = 5001, Prop_DisplayHiddenArea_Start = 5100, // + 2 * mesh type + eye
   Prop_ControllerType = 7000 };
@@ -39,9 +40,17 @@ enum Prop : int32_t {
 typedef uint64_t PropertyContainerHandle_t, VRInputComponentHandle_t;
 struct PropertyWrite_t { Prop prop; int32_t writeType, eSetError; void *pvBuffer; uint32_t unBufferSize, unTag; int32_t eError; };
 static_assert(sizeof(PropertyWrite_t) == 0x28);
+#ifndef _WIN32
+#pragma pack(push, 4) // SteamVR for Linux packs its events like this, for historical reasons
+#endif
 struct VREvent_HapticVibration_t { uint64_t containerHandle, componentHandle; float fDurationSeconds, fFrequency, fAmplitude; };
 struct VREvent_t { uint32_t eventType, trackedDeviceIndex; float eventAgeSeconds; union { VREvent_HapticVibration_t haptic; struct { uint32_t pid, oldPid; } process; uint8_t raw[48]; } data; };
+#ifdef _WIN32
 static_assert(sizeof(VREvent_t) == 0x40);
+#else
+#pragma pack(pop)
+static_assert(sizeof(VREvent_t) == 0x3C && offsetof(VREvent_t, data) == 12 && offsetof(VREvent_HapticVibration_t, fDurationSeconds) == 16);
+#endif
 
 struct VRBoneTransform_t { float pos[4]; float w, x, y, z; };
 static_assert(sizeof(VRBoneTransform_t) == 32);
