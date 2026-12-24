@@ -3,7 +3,7 @@ NEO 3 LINK COMMUNITY DISPLAYPORT DRIVER (beta) by GmoLargey - no root needed
 YOU NEED
   - Pico Neo 3 Link with its DisplayPort cable
   - The headset's Wi-Fi and the PC on the same home network (only for touch and body tracking)
-  - Windows 10 or 11 with SteamVR (started at least once). PICO Link isn't needed on the PC.
+  - Windows 10 or 11 with SteamVR (started at least once). You don't need PICO Link on the PC.
 
 INSTALL (once)
   1. Unpack the whole zip first. Close SteamVR and PICO Link.

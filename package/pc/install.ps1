@@ -9,7 +9,7 @@ if (-not (Test-Path $reg)) { throw 'SteamVR has not been set up for this Windows
 $paths = Get-Content $reg -Raw -Encoding UTF8 | ConvertFrom-Json
 $tool = $paths.runtime | ForEach-Object { "$_\bin\win64\vrpathreg.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $tool) { throw 'SteamVR not found.' }
-Copy-DriverFiles "$PSScriptRoot\n3ldp" $PicoLink $Target
+Copy-DriverFiles "$PSScriptRoot\n3ldp" $Target
 $backup = "$Target\openvrpaths.before-n3ldp.vrpath"
 if (-not (Test-Path $backup)) { Copy-Item $reg $backup }
 $settings = "$(@($paths.config)[0])\steamvr.vrsettings"; $defaults = "$(Split-Path (Split-Path (Split-Path $tool)))\resources\settings\default.vrsettings"
