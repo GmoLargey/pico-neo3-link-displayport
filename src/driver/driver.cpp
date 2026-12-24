@@ -33,7 +33,6 @@ void logf(const char *f, ...) {
   size_t n = strlen(b); b[n] = '\n'; b[n + 1] = 0; if (g_log) g_log->Log(b);
 }
 std::filesystem::path home() { static const char here = 0; return moduleDir(&here) / ".." / ".."; } // the folder with n3ldp.ini
-bool ours(const std::string &file) { std::error_code e; return std::filesystem::exists(home() / "resources" / file, e); }
 // What a gesture of the bare hands does, by its name in n3ldp.ini.
 int gesture(const Config &c, const char *key, const char *def, std::initializer_list<const char *> names) { const std::string v = c.str(key, def); int n = 0; for (const char *k : names) { if (v == k) return n; n++; } return 0; }
 
@@ -47,10 +46,10 @@ constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
   bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain, mask;
-  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, sound, pads, picture, hands, handPads, picoModel; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
+  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, sound, pads, picture, hands, handPads; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
-    s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0; s.picoModel = c.num("picoControllerModel", 0) != 0;
+    s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0;
     for (int h = 0; h < 2; h++) for (int f = 0; f < 2; f++) s.palm[h][f] = gesture(c, f ? h ? "gestureRightPalmMiddle" : "gestureLeftPalmMiddle" : h ? "gestureRightPalm" : "gestureLeftPalm", h && !f ? "menu" : "none", {"none", "menu", "recenter", "screenshot", "mute"});
     const char *point[] = {"gesturePinch", "gesturePinchMiddle", "gestureFist"}; for (int f = 0; f < 3; f++) s.point[f] = gesture(c, point[f], f ? "none" : "click", {"none", "click", "rightclick"});
     s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000;
@@ -207,7 +206,7 @@ struct Controller : vr::ITrackedDeviceServerDriver {
     uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const std::string side = hand ? "right" : "left";
     setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, "Pico Neo 3 Controller"); setS(k, vr::Prop_SerialNumber, serial());
     setS(k, vr::Prop_ControllerType, "pico_controller"); setS(k, vr::Prop_InputProfilePath, "{n3ldp}/input/n3ldp_controller_profile.json");
-    setS(k, vr::Prop_RenderModelName, cfg().picoModel && ours("rendermodels/pico_neo3_" + side + "controller") ? "{n3ldp}/rendermodels/pico_neo3_" + side + "controller" : std::string("{n3ldp}/rendermodels/neo3_") + side[0]); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
+    setS(k, vr::Prop_RenderModelName, std::string("{n3ldp}/rendermodels/neo3_") + side[0]); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
     setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, true);
     const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
     for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), "{n3ldp}/icons/" + side + "_" + st[n] + ".png");
@@ -345,7 +344,7 @@ public:
   ~Session() { stop(); }
 private:
   std::unique_ptr<Transport> tx_; std::thread reader_, writer_; std::atomic<bool> run_{false}; std::mutex wl_, hl_; std::condition_variable cv_; HapticHand haptic_[2]; int asks_ = 0;
-  HeadPredictor predictor_; ControllerPredictor ctrlPredictor_[2]; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
+  HeadPredictor predictor_; FineTurn fine_; ControllerPredictor ctrlPredictor_[2]; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
   std::vector<std::pair<float, float>> pts_; std::vector<bool> have_; size_t left_ = 0;
 
   bool send(const uint8_t *p, size_t n) { std::lock_guard l(wl_); return tx_->write(p, n); }
@@ -550,7 +549,7 @@ private:
     case N3L_T_HEAD: case N3L_T_LEFT: case N3L_T_RIGHT: {
       if (helper) return true;
       Stock s = decodeStock(p); double t = clock_.add(type, s.t, now);
-      if (type == N3L_T_HEAD) { setIpd((p[62] + 578) / 10000.f); head(s.pose, t, now); return true; }
+      if (type == N3L_T_HEAD) { setIpd((p[62] + 578) / 10000.f); s.pose.w = fine_.push(s.t, s.pose.q, s.pose.w); head(s.pose, t, now); return true; }
       if (s.state != 2) return true;
       int h = type - 1; controller(h, s.pose, t, now); s.keys.touch |= touchFromApp(h, now); if (cfg().pads && !hands_) ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
       if (s.battery) battery[h] = s.battery <= 5 ? s.battery * 20 : std::min<int>(s.battery, 100);

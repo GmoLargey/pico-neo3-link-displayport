@@ -179,6 +179,22 @@ inline double area(const std::vector<V2> &t) { double s = 0; for (size_t i = 0; 
 // happens. This gives the velocity of the point the position is for. sensor: that offset in the headset's own axes.
 inline V3 velocityAtHead(const Pose &s, V3 sensor) { return s.v + rotate(s.q, cross(s.w, sensor)) * -1; }
 
+// PICO's own packets round the head's turning speed to 0.01 rad/s, and HeadPredictor magnifies those steps: a still head trembled twice as much as
+// with the helper (src/tests/head_still.cpp). Their directions are exact, so the speed is taken from how far the head turned between two packets,
+// smoothed over 5 ms and never further from the reported speed than the rounding explains. t: the headset's own time stamp.
+struct FineTurn {
+  double t = -1; Q q; V3 w; bool live = false;
+  V3 push(double now, Q o, V3 said) {
+    const double dt = now - t; if (t >= 0 && dt >= 0 && dt <= 0.001) return live ? w : said; // the same packet again
+    V3 r = said;
+    if (t >= 0 && dt > 0.002 && dt < 0.012) {
+      const V3 m = rotvec(conj(q) * o) * (1 / dt), a = live ? w + (m - w) * (1 - std::exp(-dt / 0.005)) : m; constexpr double e = 0.005; // half a step
+      r = {std::clamp(a.x, said.x - e, said.x + e), std::clamp(a.y, said.y - e, said.y + e), std::clamp(a.z, said.z - e, said.z + e)}; live = true;
+    } else live = false; // start, or a gap
+    t = now; q = o; return w = r;
+  }
+};
+
 // Where will the head be in a few hundredths of a second? SteamVR draws every frame for that moment and assumes a steady turn. In a quick
 // shake of the head (6 per second) that leaves about half of the movement in the picture whatever the panel latency is set to, because
 // the head turns round in the meantime. This looks at the speeds of the last 60 ms instead, with weights learned by src/tests/fir.py.

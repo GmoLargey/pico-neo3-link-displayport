@@ -4,7 +4,7 @@
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
-**[⬇ Download](../../releases/tag/v1.0.0-beta.6)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download](../../releases/tag/v1.0.0-beta.7)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -20,14 +20,14 @@
 
 ## Install
 
-1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.6), right-click it and choose **Extract All**.
+1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.7), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.6) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
+**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.7) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
 
 ## Play
 
@@ -80,7 +80,8 @@ In SteamVR's menus, hold the **PICO button** to recentre and the **menu button**
 | No sound, or it drops out of DisplayPort mode | Restart the headset. |
 | Trackers are missing or frozen | Check in the app that they are connected and calibrated. |
 | Touch or tracking went back to how it was | PICO Link is still on your PC and put its own driver back. Uninstall it, or close it, then close SteamVR and press **Repair**. |
-| The desktop appears sideways, or SteamVR says error 306 | Close SteamVR and press **Install again** under "This PC". |
+| Windows uses the headset as a second monitor | Start SteamVR once. It takes the headset off the desktop again. |
+| It stays a monitor, or SteamVR says error 306 | Close SteamVR and press **Install again** under "This PC". |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
 | A game doesn't start in the headset | Check **OpenXR runtime** in the window. |
 | The picture or controllers feel wrong after changing settings | Press **Reset to defaults**. |
@@ -96,7 +97,7 @@ Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` fr
 - **Rooted headset (Magisk):** the installer adds a helper that sends touch through the cable instead of Wi-Fi. Choose **Grant** when Magisk asks.
 - **Privacy:** while you play, the app sends touch, button, hand and position data to your PC over your home network. It isn't encrypted, and nothing goes to the internet.
 - **Not supported:** the Neo 3 Pro and PICO's Business Streaming. AMD graphics cards are untested.
-- **Tested with:** system 5.13.7.0 (rooted), Windows 11 and an RTX 3080 Ti. Touch without root still needs testers.
+- **Tested with:** one rooted headset (system 5.13.7.0) and one without root, 72 and 90 Hz, Windows 11 and an RTX 3080 Ti.
 - **Source:** everything is in [`src`](src) and built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs), so people can see who made it.
 
 Thanks to **Niko** for the menu button fix, and to the PicoXR community.
