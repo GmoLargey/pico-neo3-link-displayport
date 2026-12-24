@@ -34,6 +34,7 @@ enum Prop : int32_t {
   Prop_SecondsFromVsyncToPhotons = 2001, Prop_DisplayFrequency = 2002, Prop_UserIpdMeters = 2003,
   Prop_CurrentUniverseId = 2004, Prop_IsOnDesktop = 2007, Prop_EdidVendorID = 2011, Prop_EdidProductID = 2015, Prop_UserHeadToEyeDepthMeters = 2026,
   Prop_DisplayDebugMode = 2044, Prop_DriverProvidedChaperonePath = 2048,
+  Prop_AudioPlayback = 2300, Prop_AudioRecording = 2301, // ids of the headset's own sound devices
   Prop_ControllerRoleHint = 3007, Prop_NamedIconPathDeviceOff = 5001, Prop_DisplayHiddenArea_Start = 5100, // + 2 * mesh type + eye
   Prop_ControllerType = 7000 };
 
@@ -68,6 +69,16 @@ struct IVRSettings {
   virtual int32_t GetInt32(const char *section, const char *key, int32_t *err = nullptr) = 0;
   virtual float GetFloat(const char *section, const char *key, int32_t *err = nullptr) = 0;
   virtual void GetString(const char *section, const char *key, char *, uint32_t, int32_t *err = nullptr) = 0;
+};
+struct PathWrite_t { uint64_t ulPath; int32_t writeType, eSetError; void *pvBuffer; uint32_t unBufferSize, unTag; int32_t eError; const char *pszPath; bool bPostEvents, bValueChanged; };
+static_assert(sizeof(PathWrite_t) == 56);
+struct IVRPaths { // only in Valve's openvr_capi.h
+  static constexpr auto Version = "IVRPaths_002";
+  static constexpr uint64_t Root = 6ull << 32; // the container of SteamVR's own windows (their "/vrgamepadui/..." values are in it, 2.19.7). Others take values too, but no window sees them
+  virtual int32_t ReadPathBatch(uint64_t root, void *, uint32_t) = 0;
+  virtual int32_t WritePathBatch(uint64_t root, PathWrite_t *, uint32_t) = 0;
+  virtual int32_t StringToHandle(uint64_t *, const char *) = 0;
+  virtual int32_t HandleToString(uint64_t, char *, uint32_t, uint32_t *) = 0;
 };
 struct IVRProperties {
   static constexpr auto Version = "IVRProperties_001";

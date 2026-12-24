@@ -9,6 +9,8 @@
 #include "rate.h"
 #include "openvr_min.h"
 #include "hand_poses.h"
+#include "page.h"
+#include "sound.h"
 #include <atomic>
 #include <condition_variable>
 #include <cstdarg>
@@ -39,7 +41,7 @@ constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
   bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain, mask;
-  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
+  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, sound; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
     s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 20), 0.0, 40.0) / 1000; s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000;
@@ -53,6 +55,7 @@ struct Settings {
     s.ctrlOff[0] = {c.num("controllerX", -0.003), c.num("controllerY", -0.03), c.num("controllerZ", -0.045)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 1) != 0;
     s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
     s.wifi = c.num("headsetApp", 1) != 0; snprintf(s.address, sizeof s.address, "%s", c.str("headsetAddress", "").c_str()); for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;
+    s.sound = c.num("headsetSound", 1) != 0; s.soundUsb = c.str("testSoundUsb", "VID_2D40&PID_0016");
     s.mask = c.num("hiddenAreaSize", 0) / 100; s.mask = s.mask <= 0 || s.mask >= kMaskOff ? 0 : std::max(s.mask, kMaskMin);
     return s;
   }
@@ -95,6 +98,18 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   std::atomic<uint32_t> id{~0u}; uint64_t c = 0; Settings s = cfg(); std::mutex lock; Optics optics; float groups[12] = {}; bool haveGroups = false;
   vr::DriverPose_t last = blankPose(true); std::string boundaryFile;
 
+  std::string sound[2]; bool soundOn = false; double soundAt = 0;
+  void applySound(double now) { // SteamVR switches to these while it runs, unless other devices are chosen in its own audio settings
+#ifdef _WIN32
+    Settings x = cfg(); if (x.sound == soundOn && (!x.sound || now < soundAt || (!sound[0].empty() && !sound[1].empty()))) return;
+    bool turned = x.sound != soundOn; soundOn = x.sound; soundAt = now + 3; // Windows can take a while to set the device up
+    for (int m = 0; m < 2; m++) {
+      std::string d = x.sound ? soundDevice(m, std::wstring(x.soundUsb.begin(), x.soundUsb.end())) : ""; if (d == sound[m]) continue;
+      sound[m] = d; setS(c, m ? vr::Prop_AudioRecording : vr::Prop_AudioPlayback, d); if (!d.empty()) logf("the headset's own %s found, offered to SteamVR", m ? "microphone" : "speakers");
+    }
+    if (turned && !x.sound) logf("sound stays on the PC's own devices");
+#endif
+  }
   void selectAxis() { // PICO calibrates the lens axis for three IPD ranges
     if (haveGroups) memcpy(optics.axis, groups + (optics.ipd <= 0.060f ? 0 : optics.ipd <= 0.065f ? 4 : 8), 16);
   }
@@ -116,7 +131,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     for (int k = 0; k < 8; k++) setS(c, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + k), ours("icons/headset_ready.png") ? std::string("{n3ldp}/icons/headset_") + st[k] + ".png" : std::string("{htc}/icons/headset_status_") + st[k] + (strstr(st[k], "searching") ? ".gif" : ".png"));
     // Without this SteamVR switches the picture off as soon as the head is held still for a few seconds.
     g_input->CreateBooleanComponent(c, "/proximity", &worn_); g_input->UpdateBooleanComponent(worn_, wornNow_, 0);
-    id = i; applyIpd(); applyMask(cfg().mask); return 0;
+    applySound(nowSeconds()); id = i; applyIpd(); applyMask(cfg().mask); return 0;
   }
   uint64_t worn_ = 0; std::atomic<bool> wornNow_{true}; // worn until the headset says otherwise
   void worn(bool on) { if (wornNow_.exchange(on) != on) { logf(on ? "headset put on" : "headset taken off"); if (id != ~0u) g_input->UpdateBooleanComponent(worn_, on, 0); } }
@@ -153,7 +168,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   bool IsDisplayOnDesktop() override { return s.window; }
   bool IsDisplayRealDisplay() override { return !s.window; }
   // The panel's size per eye times 1.5, as PICO's driver: 2748x2880. Not square although the field of view is; the lens profile allows for it.
-  void GetRecommendedRenderTargetSize(uint32_t *w, uint32_t *h) override { *w = (uint32_t)(1832 * s.renderScale / 4 + 1e-6) * 4; *h = (uint32_t)(1920 * s.renderScale / 4 + 1e-6) * 4; if (s.testW && s.testH) *w = s.testW, *h = s.testH; }
+  void GetRecommendedRenderTargetSize(uint32_t *w, uint32_t *h) override { *w = eyePixels(1832, s.renderScale); *h = eyePixels(1920, s.renderScale); if (s.testW && s.testH) *w = s.testW, *h = s.testH; }
   void GetEyeOutputViewport(int32_t eye, uint32_t *x, uint32_t *y, uint32_t *w, uint32_t *h) override {
     uint32_t W, H; panel(&W, &H); *x = 0; *w = W; *h = H / 2; *y = eye == 0 ? H / 2 : 0;
   }
@@ -271,7 +286,7 @@ public:
   }
   void vibrate(int hand, const vr::VREvent_HapticVibration_t &e) {
     Settings s = cfg(); std::lock_guard l(hl_);
-    haptic_[hand].ask(nowSeconds(), std::max(e.fDurationSeconds, 0.f), e.fAmplitude > 0 ? std::clamp(std::max(e.fAmplitude * (float)s.hapticGain, (float)s.minStrength), 0.f, 1.f) : 0.f, s.minHaptic, s.hapticGap);
+    haptic_[hand].ask(nowSeconds(), std::max(e.fDurationSeconds, 0.f), hapticAmp(e.fAmplitude, s.hapticGain, s.minStrength), s.minHaptic, s.hapticGap);
     asked_[hand] = e; asks_++; cv_.notify_all();
   }
   ~Session() { stop(); }
@@ -483,15 +498,53 @@ class Provider : public vr::IServerTrackedDeviceProvider {
   bool loadIni() { // true if it changed
     std::error_code e; auto at = std::filesystem::last_write_time(ini_, e); if (iniRead_ && at == iniTime_) return false;
     iniRead_ = true; iniTime_ = at; std::ifstream f(ini_, std::ios::binary); std::stringstream t; t << f.rdbuf();
-    Config c; c.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(c); return true;
+    raw_.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(raw_); return true;
   }
-  void save(const std::string &key, double value) { // rewrites the one line, keeps the rest of the file
+  Config raw_; double page_[kPageRows], moving_[kPageRows], startScale_ = 0, nextPage_ = 0; bool pageThere_ = false; std::string size_; vr::IVRPaths *paths_ = nullptr; int pathTries_ = 0; // what SteamVR's settings page shows
+  bool put(const std::string &path, const void *v, uint32_t n, uint32_t tag) {
+    vr::PathWrite_t w{}; w.pvBuffer = (void *)v; w.unBufferSize = n; w.unTag = tag; w.pszPath = path.c_str(); w.bPostEvents = true;
+    return paths_->StringToHandle(&w.ulPath, path.c_str()) == 0 && paths_->WritePathBatch(vr::IVRPaths::Root, &w, 1) == 0 && w.eError == 0;
+  }
+  void pagePaths() { // limits and snap points of the sliders, and the text about Auto. Not in Init: SteamVR refuses them that early
+    if (pathTries_ < 0 || pathTries_ > 40) return; if (!paths_) paths_ = (vr::IVRPaths *)g_ctx->GetGenericInterface(vr::IVRPaths::Version); bool ok = paths_ != nullptr;
+    if (ok) for (auto &r : kPage) if (!r.sw) {
+      const std::string p = std::string("/driver_n3ldp/") + r.key; const int32_t lo = r.lo, hi = r.hi; const float snap = (float)pageShown(r, r.def);
+      ok &= put(p + "/min", &lo, 4, 2) && put(p + "/max", &hi, 4, 2) && put(p + "/snap", &snap, 4, 1);
+    }
+    static const char tip[] = "Under General, set Custom and 100 %, not Auto"; ok = ok && put("/driver_n3ldp/resolutionTip", tip, sizeof tip, 5);
+    if (ok) { pathTries_ = -1; size_.clear(); } else if (++pathTries_ == 40) logf("SteamVR did not take the limits of the sliders on the settings page");
+  }
+  void showSize(double scale) { // the resolution the slider stands for, also while it is being moved
+    if (pathTries_ >= 0) return; scale = std::clamp(scale, 0.5, 4.0); char b[96]; snprintf(b, sizeof b, "%u \xC3\x97 %u%s", eyePixels(1832, scale), eyePixels(1920, scale), pageSame(scale, startScale_) ? "" : " after restart");
+    if (size_ != b) { size_ = b; put("/driver_n3ldp/resolution", b, (uint32_t)size_.size() + 1, 5); }
+  }
+  bool pageRead(const PageRow &r, double &v) {
+    int32_t e = 0; if (r.sw) v = g_settings->GetBool("driver_n3ldp", r.key, &e); else v = g_settings->GetFloat("driver_n3ldp", r.key, &e);
+    if (e && !r.sw) { e = 0; v = g_settings->GetInt32("driver_n3ldp", r.key, &e); } return !e;
+  }
+  void pageWrite(const PageRow &r, double v) { int32_t e = 0; if (r.sw) g_settings->SetBool("driver_n3ldp", r.key, v != 0, &e); else g_settings->SetFloat("driver_n3ldp", r.key, (float)v, &e); }
+  void syncPage() { // a choice made on the page goes into n3ldp.ini once the slider rests, everything else goes from there to the page
+    if (!g_settings || raw_.kv.empty() || g_maskChanged) return; // the size of the hidden area is just being changed in VR
+    bool changed = false;
+    for (int i = 0; i < kPageRows; i++) {
+      const PageRow &r = kPage[i]; double ini = pageShown(r, raw_.num(r.ini, r.def)), now = 0; const bool ok = pageRead(r, now), scale = !strcmp(r.ini, "renderScale");
+      if (pageThere_ && ok && !pageSame(now, page_[i])) {
+        if (scale) showSize(pageIni(r, now));
+        if (!pageSame(now, moving_[i])) { moving_[i] = now; continue; } // still being moved
+        if (!pageSame(now, ini)) { save(r.ini, pageIni(r, now), "%.6g"); changed = true; ini = pageShown(r, raw_.num(r.ini, r.def)); }
+      }
+      if (!ok || !pageSame(ini, now)) pageWrite(r, ini);
+      page_[i] = moving_[i] = ini; if (scale) showSize(ini);
+    }
+    pageThere_ = true; if (changed) { iniRead_ = false; loadIni(); }
+  }
+  void save(const std::string &key, double value, const char *format = "%.1f") { // rewrites the one line, keeps the rest of the file
     std::string t; { std::ifstream f(ini_, std::ios::binary); std::stringstream b; b << f.rdbuf(); t = b.str(); } if (t.empty()) return;
-    char v[64]; snprintf(v, sizeof v, "%s = %.1f", key.c_str(), value); size_t a = t.rfind("\n" + key + " "), e;
+    char n[32]; snprintf(n, sizeof n, format, value); raw_.kv[key] = n; const std::string v = key + " = " + n; size_t a = t.rfind("\n" + key + " "), e;
     if (a == std::string::npos) t += std::string("\n") + v + "\n"; else { a++; e = t.find_first_of("\r\n", a); t.replace(a, (e == std::string::npos ? t.size() : e) - a, v); }
     { std::ofstream f(ini_, std::ios::binary | std::ios::trunc); f << t; }
     std::error_code x; iniTime_ = std::filesystem::last_write_time(ini_, x); // not an edit: reloading it would undo pushes made since
-    logf("saved %s", v);
+    logf("saved %s", v.c_str());
   }
   int boundaryNo_ = 0;
   void applyBoundary(bool active) {
@@ -519,7 +572,7 @@ public:
     g_props = (vr::IVRProperties *)ctx->GetGenericInterface(vr::IVRProperties::Version); g_input = (vr::IVRDriverInput *)ctx->GetGenericInterface(vr::IVRDriverInput::Version);
     g_settings = (vr::IVRSettings *)ctx->GetGenericInterface(vr::IVRSettings::Version);
     if (!g_host || !g_props || !g_input) return vr::VRInitError_Init_InterfaceNotFound;
-    ini_ = home() / "n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons;
+    ini_ = home() / "n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons; startScale_ = s.renderScale; syncPage();
     if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
     s_.reset(new Session);
     { std::ifstream f(home() / "distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }
@@ -555,7 +608,8 @@ public:
       if (!g_host->TrackedDeviceAdded(serial.c_str(), vr::TrackedDeviceClass_GenericTracker, s_->body[i].get())) logf("SteamVR refused the tracker %s", kParts[i].name);
     }
     double now = nowSeconds();
-    if (now > nextCheck_) { nextCheck_ = now + 1; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); }
+    if (now > nextCheck_) { nextCheck_ = now + 1; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); }
+    if (now > nextPage_) { nextPage_ = now + 0.25; pagePaths(); syncPage(); }
     double m = cfg().mask; if (m != mask_) mask_ = m, maskAt_ = now; // SteamVR gets the mesh once the size has rested for a moment
     if (now - maskAt_ > 0.4) { s_->hmd.applyMask(m); if (g_maskChanged.exchange(false)) save("hiddenAreaSize", m * 100); }
   }

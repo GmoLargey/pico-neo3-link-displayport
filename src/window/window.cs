@@ -1,6 +1,6 @@
 // The window: installs both parts, shows what is connected and holds the common settings. The work is done by pc\*.ps1 and headset\install.ps1.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Reflection; using System.Text.RegularExpressions; using System.Threading; using System.Windows; using System.Windows.Controls; using System.Windows.Media; using System.Windows.Shapes; using System.Windows.Threading;
-[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.4")] [assembly: AssemblyInformationalVersion(Pc.Version)]
+[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.5")] [assembly: AssemblyInformationalVersion(Pc.Version)]
 
 class State { // read in the background, shown by Show()
   public bool SteamVR, PicoLink, PicoLinkRuns, Installed, Current, PicoBack, Cable, Dp, VrRuns; public string Adb, Usb = "" /* "", many, unauthorized, offline, device */, App = "", AppSeen = ""; public bool AutoDp, NotNeo; public int Rate /* of the headset's display, 0 unknown */; public string Xr = "" /* what is set as OpenXR runtime instead of SteamVR */;
@@ -43,7 +43,7 @@ class Win {
     Btn("offHmd").Click += (o, e) => { if (Ask("Remove the app from the headset?\n\nThe headset has to be connected by USB.")) Work("Removing from the headset", l => Pc.Script(@"headset\install.ps1", "-Uninstall", l)); };
     var auto = Get<CheckBox>("auto"); Switched(auto, on => { Pc.AutoStart = on; if (on) Tray.Launch(); else Tray.Stop(); });
     Slide("photons", "vsyncToPhotonsMs", v => { Text("photonsText").Text = Num(v) + " ms"; });
-    Slide("scale", "renderScale", v => { Text("scaleText").Text = v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "  (" + Eye(v) + ")"; Text("scaleHelp").Text = "Resolution per eye that SteamVR shows as 100%. Default is 1.5. " + (v > 2.01 ? "Above 2.0 the gain is small and many games run out of graphics memory. " : "") + "Set SteamVR's own resolution to Custom, because Auto changes it again. Restart SteamVR to use a change."; });
+    Slide("scale", "renderScale", v => { Text("scaleText").Text = v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "  (" + Eye(v) + ")"; Text("scaleHelp").Text = "Raises the resolution per eye that SteamVR calls 100%. Default is 1.5. " + (v > 2.01 ? "Above 2.0 the gain is small and many games run out of graphics memory. " : "") + "In SteamVR, set Render Resolution to Custom and 100%, not Auto. Restart SteamVR to use a change."; });
     Switched(Get<CheckBox>("advanced"), on => { Pc.Set(Pc.Own, "advanced", on ? "1" : "0"); Advanced(on); });
     foreach (int hz in new[] { 72, 90 }) { int h = hz; Get<RadioButton>("hz" + h).Checked += (o, e) => { if (!filling) SetRate(h); }; }
     foreach (var p in new[] { "Hips", "Feet", "Knees", "Chest", "Elbows" }) { string key = "body" + p; var c = new CheckBox { Content = p, Margin = new Thickness(0, 0, 18, 0), Tag = key }; Switched(c, on => Pc.Set(Pc.Ini, key, on ? "1" : "0")); Get<WrapPanel>("parts").Children.Add(c); }
@@ -93,13 +93,13 @@ class Win {
     else if (s.PicoBack) Step("pc", Wait, "PICO Link has put its own driver back into SteamVR. Close PICO Link and SteamVR, then repair this.", "Repair", InstallPc, true);
     else { ok = true; Step("pc", Good, s.PicoLinkRuns ? "Installed. PICO Link is open: close it. It has to stay installed, but it can put its own driver back." : "Installed. Keep PICO Link installed but closed, and start SteamVR from here.", "Install again", InstallPc); }
 
-    string old = s.AppSeen == Pc.Version ? "The app is installed. " : s.AppSeen != "" ? "The app on the headset is an older version. " : ""; bool here = s.Usb == "device"; // --- headset
+    string old = s.AppSeen == Pc.AppVersion ? "The app is installed. " : s.AppSeen != "" ? "The app on the headset is an older version. " : ""; bool here = s.Usb == "device"; // --- headset
     if (s.Adb == null) Step("hmd", Off, "Get adb opens a window that downloads Google's adb tool, so this window can install the app. Or install it yourself, without adb or USB debugging.", "Get adb", GetAdb, ok);
     else if (s.Usb == "many") Step("hmd", Wait, "More than one Android device is connected. Unplug the others.", "Check again", Again);
     else if (s.Usb == "unauthorized") Step("hmd", Wait, "Put the headset on and choose Allow at the USB debugging question.", "Check again", Again);
-    else if (!here) Step("hmd", s.AppSeen == Pc.Version ? Good : Off, s.AppSeen == Pc.Version ? old + "Open it before you start DisplayPort mode, and again after every restart of the headset." : old + "Connect the headset by USB, without starting DisplayPort mode, and turn on USB debugging. Or install the app yourself, without USB debugging.", "Check again", Again);
+    else if (!here) Step("hmd", s.AppSeen == Pc.AppVersion ? Good : Off, s.AppSeen == Pc.AppVersion ? old + "Open it before you start DisplayPort mode, and again after every restart of the headset." : old + "Connect the headset by USB, without starting DisplayPort mode, and turn on USB debugging. Or install the app yourself, without USB debugging.", "Check again", Again);
     else if (s.NotNeo) Step("hmd", Wait, "The connected device is not a Pico Neo 3 Link.", "Check again", Again);
-    else if (s.App != Pc.Version) Step("hmd", s.App == "" ? Off : Wait, s.App == "" ? "Connected. The app sends touch and body tracking to SteamVR." : "Connected. The app on the headset is an older version.", s.App == "" ? "Install" : "Update", InstallHmd, true);
+    else if (s.App != Pc.AppVersion) Step("hmd", s.App == "" ? Off : Wait, s.App == "" ? "Connected. The app sends touch and body tracking to SteamVR." : "Connected. The app on the headset is an older version.", s.App == "" ? "Install" : "Update", InstallHmd, true);
     else if (s.AutoDp) Step("hmd", Wait, "The app is installed, but PICO Link turns the headset black as soon as the cable is plugged in, before you can open it. In the headset open PICO Link, choose the gear and turn off \"Auto-Start PICO Link\".", "Check again", Again);
     else Step("hmd", Good, "The app is installed. Open it before you start DisplayPort mode, and again after every restart of the headset.", "Install again", InstallHmd);
 

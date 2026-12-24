@@ -7,7 +7,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 >
 > A second try, at 72 Hz with SteamVR's smoothing switched on, distorted the picture badly. The download has fixes for that, but they haven't been on a real Deck yet. Expect problems, and please [report](https://github.com/GmoLargey/pico-neo3-link-displayport/issues) what happens on yours.
 
-**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview1)**
+**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview2)**
 
 ## What you need
 
@@ -15,7 +15,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 - A Wayland desktop that lends displays to VR, such as KDE Plasma, and glibc 2.38 or newer (Ubuntu 24.04, SteamOS 3.9)
 - **SteamVR**, started once and closed again, and `python3`
 - The headset's cable with both plugs, DisplayPort and USB
-- For touch: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.4), see "Without USB debugging" there
+- For touch: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.5), see "Without USB debugging" there
 
 ## Start
 
@@ -36,7 +36,7 @@ It asks for your password, because only an administrator can mark the display as
 | `bash start.sh smooth` | Starts with SteamVR's smoothing of late frames. **It distorted the picture on the Steam Deck.** |
 | `bash start.sh remove` | Takes everything away and puts SteamVR's settings back. |
 
-Settings are in `~/.local/share/n3ldp/n3ldp.ini`. `renderScale` is the resolution: 0.8 suits a Steam Deck, 1.5 a gaming PC.
+Change settings in SteamVR under **Settings > Neo 3 Link**, or in `~/.local/share/n3ldp/n3ldp.ini`. `renderScale` is the resolution: 0.8 suits a Steam Deck, 1.5 a gaming PC.
 
 ## Known limits
 

@@ -4,7 +4,7 @@
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
-**[⬇ Download](../../releases/tag/v1.0.0-beta.4)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download](../../releases/tag/v1.0.0-beta.5)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -21,14 +21,14 @@
 
 ## Install
 
-1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.4), right-click it and choose **Extract All**.
+1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.5), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.4) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
+**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.5) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
 
 ## Play
 
@@ -49,12 +49,14 @@ To leave DisplayPort mode, press the top button on the right side of the headset
 ## Settings
 
 - **Body trackers:** switch hips, feet, knees, chest and elbows on or off.
+- **In the headset:** open SteamVR's **Settings** and choose **Neo 3 Link**. It has sound, vibration, stick dead zone, body trackers and hidden area. With SteamVR's advanced settings on, it also has picture timing and render resolution override. The mark on a slider is the default.
+- **Sound:** SteamVR switches to the headset's speakers and microphone by itself. To use other devices, choose them in SteamVR under **Settings > Audio**.
 - **Adjust hidden area:** stops games drawing the corners you can't see through the lenses. Start a game first, because it doesn't show in the empty SteamVR void. The window shows how much you save. Press **Save and close** when it looks right, then restart the game.
 - **OpenXR runtime:** has to be SteamVR, or many games won't find this headset. Virtual Desktop and others can change it. If they did, the window shows it and **Use SteamVR** sets it back.
 - **Reset to defaults:** puts every setting back. Your old values are kept in a file next to them.
 - **Mirror window:** the full view with the right shape, also for recording in OBS.
 - **Advanced configuration:**
-  - *Render scale:* the resolution SteamVR shows as 100%. The default is 1.5. It goes up to 4.0, but few PCs can run games above 2.0. Set SteamVR's own resolution to **Custom**, because **Auto** changes it again.
+  - *Render resolution override:* raises the resolution that SteamVR calls 100%, and shows it per eye. The default is 1.5. It goes up to 4.0, but few PCs can run games above 2.0. In SteamVR, set **Render Resolution** to **Custom** and 100%, not **Auto**, which raises it further.
   - *Refresh rate:* 72 or 90 Hz. The headset leaves DisplayPort mode to change it, so start that again.
   - *Picture timing:* experimental, the default is 14 ms.
 

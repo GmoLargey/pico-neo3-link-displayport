@@ -257,6 +257,9 @@ struct ControllerPredictor {
   static double reach(double sec) { return std::clamp(sec, 0.01, (kCtrlRows - 0.001) * 0.01); }
 };
 
+// Strength for the motor. Weak requests are lifted to the weakest one that can be felt, but never above what the user has set, so 0 is off.
+inline float hapticAmp(float asked, double gain, double weakest) { return asked > 0 && gain > 0 ? (float)std::clamp(std::max(asked * gain, std::min(weakest, gain)), 0.0, 1.0) : 0.f; }
+
 // One controller's vibration. Games such as Beat Saber ask again every frame for what is left of a hit (130 ms, 119 ms, ... 8 ms). Taking each as
 // a pulse of its own, at least minHapticMs long, buzzed on for 100 ms after every hit, and fast hits became one long buzz. So a hit is followed as
 // one vibration: the shortest length counts from its start, it ends when the game says, and a new hit while the motor still runs is set apart by a

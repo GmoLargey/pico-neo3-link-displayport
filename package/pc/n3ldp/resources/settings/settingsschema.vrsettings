@@ -1,0 +1,125 @@
+[
+ {
+  "title": "Neo 3 Link",
+  "controller": "n3ldp",
+  "driver": "n3ldp",
+  "values": [
+   {
+    "name": "/settings/driver_n3ldp/headsetSound",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Headset sound and microphone",
+    "text": "Devices you choose under Audio go first.",
+    "windows_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/vibrationPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Vibration (%)",
+    "min": "/driver_n3ldp/vibrationPercent/min",
+    "max": "/driver_n3ldp/vibrationPercent/max",
+    "detent": "/driver_n3ldp/vibrationPercent/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/stickDeadzonePercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Stick dead zone (%)",
+    "min": "/driver_n3ldp/stickDeadzonePercent/min",
+    "max": "/driver_n3ldp/stickDeadzonePercent/max",
+    "detent": "/driver_n3ldp/stickDeadzonePercent/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/ignoreStuckThumb",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Ignore a stuck thumb rest",
+    "text": "Stops a thumb staying down in games."
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyHips",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body tracker: hips"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyFeet",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body trackers: feet"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyKnees",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body trackers: knees"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyChest",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body tracker: chest"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyElbows",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body trackers: elbows"
+   },
+   {
+    "name": "/settings/driver_n3ldp/hiddenArea",
+    "type": "float",
+    "control": "slider",
+    "label": "Hidden area (141 is off, restart the game)",
+    "min": "/driver_n3ldp/hiddenArea/min",
+    "max": "/driver_n3ldp/hiddenArea/max",
+    "detent": "/driver_n3ldp/hiddenArea/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/pictureTimingMs",
+    "type": "float",
+    "control": "slider",
+    "label": "Picture timing (ms, experimental)",
+    "min": "/driver_n3ldp/pictureTimingMs/min",
+    "max": "/driver_n3ldp/pictureTimingMs/max",
+    "detent": "/driver_n3ldp/pictureTimingMs/snap",
+    "step": 0.5,
+    "decimals": 1,
+    "advanced_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/renderResolution",
+    "type": "float",
+    "control": "slider",
+    "label": "Render resolution override",
+    "min": "/driver_n3ldp/renderResolution/min",
+    "max": "/driver_n3ldp/renderResolution/max",
+    "detent": "/driver_n3ldp/renderResolution/snap",
+    "step": 0.1,
+    "decimals": 1,
+    "advanced_only": true
+   },
+   {
+    "name": "/driver_n3ldp/resolution",
+    "type": "string",
+    "control": "label",
+    "label": "Sets 100 % per eye to",
+    "advanced_only": true
+   },
+   {
+    "name": "/driver_n3ldp/resolutionTip",
+    "type": "string",
+    "control": "label",
+    "label": "This raises SteamVR's starting resolution",
+    "advanced_only": true
+   }
+  ]
+ }
+]
