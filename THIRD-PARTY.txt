@@ -40,6 +40,22 @@ Parts by others
      package/pc/skins                      controller textures, changed from PICO's
      package/pc/n3ldp/distortion.ini       lens profile
      package/pc/n3ldp/resources/input/vrcompositor_bindings_pico.json   menu binding, changed from PICO's
-   No program files from PICO are included. The PC installer copies the controller models, icons and game bindings from the
-   PICO Link installation on your own PC. The controller profile was written to match PICO Link's, so that saved bindings keep
+   No program files from PICO are included. The controller model and the icons are our own. If PICO Link is on your PC, the
+   installer also copies PICO's controller models from there. They are only shown with picoControllerModel = 1 in n3ldp.ini. The controller profile was written to match PICO Link's, so that saved bindings keep
    working. "PICO" and "Neo 3 Link" are names of their owner.
+
+3. AMD FidelityFX CAS (Advanced Micro Devices, Inc.)
+   The sharpening in src/driver/picture.hlsl uses the method of FidelityFX Contrast Adaptive Sharpening, written anew for this driver. AMD's licence:
+
+   Copyright (c) Advanced Micro Devices, Inc. All rights reserved.
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
+   to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+   and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+   IN THE SOFTWARE.

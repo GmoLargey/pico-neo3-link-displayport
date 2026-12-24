@@ -21,7 +21,8 @@ enum { N3L_T_HEAD = 0, N3L_T_LEFT = 1, N3L_T_RIGHT = 2, N3L_T_AXIS = 3, N3L_T_BO
 enum { N3L_BTN_HOME = 1, N3L_BTN_APP = 2, N3L_BTN_AX = 4, N3L_BTN_BY = 8,
        N3L_BTN_GRIP = 16, N3L_BTN_STICK = 32, N3L_BTN_TRIGGER = 64 };
 enum { N3L_TCH_AX = 1, N3L_TCH_BY = 2, N3L_TCH_STICK = 4, N3L_TCH_TRIGGER = 8, N3L_TCH_THUMBREST = 16 };
-enum { N3L_F_HEAD_VALID = 1, N3L_F_LEFT = 2, N3L_F_RIGHT = 4 }; /* low bits of payload[1], X_HEAD and X_CTRL */
+enum { N3L_F_HEAD_VALID = 1, N3L_F_LEFT = 2, N3L_F_RIGHT = 4, /* low bits of payload[1], X_HEAD and X_CTRL */
+       N3L_F_SYSTEM = 8, N3L_F_SELECT = 16 };                  /* X_HEAD: the headset's own PICO and select buttons are held */
 
 typedef struct { float q[4]; /* w x y z */ float p[3]; float v[3]; float w[3]; } n3l_pose;
 // The headset reports the stick's up/down axis first (up = 255), then left/right (right = 255).

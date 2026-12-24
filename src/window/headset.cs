@@ -58,12 +58,12 @@ static class Headset {
 
 static class Pc {
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey"; // who made this release: put your own name here if you publish a changed version
-  public const string Version = "1.0.0-beta.5", AppVersion = "1.0.0-beta.4" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport", PicoPage = "https://www.picoxr.com/uk/products/neo3-link";
+  public const string Version = "1.0.0-beta.6", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
   static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
   static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName, Here = Path.GetDirectoryName(Exe);
   public static readonly string Files = Directory.Exists(Path.Combine(Here, "files")) ? Path.Combine(Here, "files") : Here; // the installers
-  public static readonly string Target = Env("N3LDP_TARGET", Path.Combine(Local, "n3ldp")), PicoLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "PICO Link");
+  public static readonly string Target = Env("N3LDP_TARGET", Path.Combine(Local, "n3ldp")), PicoLink = Env("N3LDP_PICOLINK", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "PICO Link"));
   public static string Ini { get { return Path.Combine(Target, "n3ldp.ini"); } }
   public static string Tool(string name) { return Path.Combine(Target, "bin", "win64", name); }
 

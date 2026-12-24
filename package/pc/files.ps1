@@ -1,14 +1,14 @@
 # Shared by install.ps1 and the test setup: puts the driver together in $Target.
-# PICO's controller models and icons are copied from the PICO Link installation on this PC. The package brings its own controller textures, menu binding and lens profile.
+# Everything needed is in the package. If PICO Link is on this PC, PICO's controller models are copied from it, once, for picoControllerModel = 1 in n3ldp.ini; PICO Link can be uninstalled afterwards.
 function Copy-DriverFiles([string]$Source, [string]$PicoLink, [string]$Target) {
   $ErrorActionPreference = 'Stop'
   New-Item -ItemType Directory -Force $Target | Out-Null
-  $res = "$PicoLink\driver\resources"
-  foreach ($d in 'icons', 'rendermodels\pico_neo3_leftcontroller', 'rendermodels\pico_neo3_rightcontroller') {
+  $res = "$PicoLink\driver\resources"; $sides = 'left', 'right'
+  if (@($sides | Where-Object { Test-Path "$res\rendermodels\pico_neo3_${_}controller\${_}_body.obj" }).Count -eq 2) { foreach ($d in 'rendermodels\pico_neo3_leftcontroller', 'rendermodels\pico_neo3_rightcontroller') {
     New-Item -ItemType Directory -Force "$Target\resources\$d" | Out-Null
     try { Copy-Item "$res\$d\*" "$Target\resources\$d" -Recurse -Force } catch { throw "Files are in use. Close Steam completely (Steam > Exit) and try again. ($($_.Exception.Message))" } # Steam itself can hold the controller models
-  }
-  foreach ($s in 'left', 'right') { Copy-Item "$Source\..\skins\$s.tga" "$Target\resources\rendermodels\pico_neo3_${s}controller\${s}_controller_texture.tga" -Force } # short names in the download: Windows limits the length of a path
+  } }
+  foreach ($s in $sides) { if (Test-Path "$Target\resources\rendermodels\pico_neo3_${s}controller\${s}_body.obj") { Copy-Item "$Source\..\skins\$s.tga" "$Target\resources\rendermodels\pico_neo3_${s}controller\${s}_controller_texture.tga" -Force } } # short names in the download: Windows limits the length of a path
   $keepIni = Test-Path "$Target\n3ldp.ini"; $keepLens = Test-Path "$Target\distortion.ini"
   Get-ChildItem $Source | Where-Object { -not ($keepIni -and $_.Name -eq 'n3ldp.ini') -and -not ($keepLens -and $_.Name -eq 'distortion.ini') } | Copy-Item -Destination $Target -Recurse -Force
   if (-not $keepLens -and (Test-Path "$PicoLink\driver\bin\win64\distortion.ini")) { Copy-Item "$PicoLink\driver\bin\win64\distortion.ini" $Target -Force } # someone's own lens values from a custom driver pack
@@ -19,10 +19,6 @@ function Copy-DriverFiles([string]$Source, [string]$PicoLink, [string]$Target) {
     $known = @{}; $out = foreach ($l in [IO.File]::ReadAllLines("$Source\n3ldp.ini")) { if ($l -match '^([A-Za-z]\w*)\s*=') { $k = $Matches[1]; $known[$k] = 1; if ($mine.ContainsKey($k)) { "$k = $($mine[$k])" } else { $l } } else { $l } }
     $rest = $mine.Keys | Where-Object { -not $known[$_] } | ForEach-Object { "$_ = $($mine[$_])" }
     [IO.File]::WriteAllLines("$Target\n3ldp.ini", [string[]](@($out) + @($rest)), (New-Object Text.UTF8Encoding $false))
-  }
-  foreach ($f in 'legacy_bindings_pico_controller.json') {
-    $text = [IO.File]::ReadAllText("$res\input\$f").Replace('{pico}', '{n3ldp}')
-    [IO.File]::WriteAllText("$Target\resources\input\$f", $text, (New-Object Text.UTF8Encoding $false))
   }
 }
 

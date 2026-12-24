@@ -10,6 +10,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/input.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sched.h>
@@ -19,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/system_properties.h>
 #include <sys/un.h>
@@ -81,6 +83,29 @@ static void *worn_loop(void *arg) {
     while (ASensorEventQueue_getEvents(q, &e, 1) > 0) if (e.type == ASENSOR_TYPE_PROXIMITY) g_worn = e.distance < far ? 2 : 1;
   }
 }
+// The PICO and select buttons on the headset's right side, from the kernel's button device, which only root (and adb) may read. In DisplayPort
+// mode PICO's system ignores both. It would report them to other programs too, but only to its own, not to ordinary apps.
+static volatile int g_keys; // N3L_F_SYSTEM and N3L_F_SELECT while held
+static void *keys_loop(void *arg) {
+  (void)arg;
+  for (;; sleep(3)) {
+    int f = -1; char path[32], name[64];
+    for (int i = 0; i < 32; i++) {
+      snprintf(path, sizeof path, "/dev/input/event%d", i); f = open(path, O_RDONLY | O_CLOEXEC); if (f < 0) continue;
+      memset(name, 0, sizeof name); if (ioctl(f, EVIOCGNAME(sizeof name - 1), name) >= 0 && !strcmp(name, "gpio-keys")) break;
+      close(f); f = -1;
+    }
+    static int told; if (f < 0) { if (!told++) LOG("the headset's own buttons cannot be read"); continue; }
+    if (told < 2) { told = 2; LOG("the headset's own buttons: %s", path); }
+    struct input_event e;
+    while (read(f, &e, sizeof e) == sizeof e) { // two of them: PICO is reported as KEY_HOME, select as KEY_ENTER. value 1 down, 2 still down, 0 up
+      int k = e.type != EV_KEY ? 0 : e.code == KEY_HOME ? N3L_F_SYSTEM : e.code == KEY_ENTER ? N3L_F_SELECT : 0;
+      if (k) g_keys = e.value ? g_keys | k : g_keys & ~k;
+    }
+    g_keys = 0; close(f);
+  }
+  return NULL;
+}
 static volatile int g_buzz; static volatile uint8_t g_buzz_no; static volatile uint16_t g_buzzed; // vibration: listening, pulses played. Written by buzz_loop
 static void to_wire(const pico_pose *s, double scale, n3l_pose *d) {
   for (int i = 0; i < 4; i++) d->q[i] = (float)s->q[i];
@@ -119,7 +144,7 @@ static void sample_head(uint8_t *b) {
   const pico_pose *s = g_raw_space ? &raw : &reset;
   if (r >= 0 && unit_quat(s)) x.flags |= N3L_F_HEAD_VALID;
   x.t_us = (uint64_t)(s->t > 0 ? s->t : t) / 1000; x.seq = g_seq++;
-  to_wire(s, 1.0, &x.head); x.buzz_no = g_buzz_no;
+  x.flags |= g_keys; to_wire(s, 1.0, &x.head); x.buzz_no = g_buzz_no;
   n3l_pack_xhead(b, &x);
 }
 static void sample_ctrl(uint8_t *b) {
@@ -204,9 +229,15 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--raw-space")) g_raw_space = 1;
     else if (!strcmp(argv[i], "--buzz")) test = 1;
     else if (!strcmp(argv[i], "--worn")) test = 2;
-    else { fprintf(stderr, "usage: n3ldpd [--transport=auto|hidg|binder|socket] [--rate=50..500] [--raw-space] [--buzz] [--worn]\n"); return 2; }
+    else if (!strcmp(argv[i], "--keys")) test = 3;
+    else { fprintf(stderr, "usage: n3ldpd [--transport=auto|hidg|binder|socket] [--rate=50..500] [--raw-space] [--buzz] [--worn] [--keys]\n"); return 2; }
   }
   if (rate < 50 || rate > 500) { LOG("rate must be 50..500"); return 2; }
+  if (test == 3) { // the headset's own buttons, 60 seconds
+    pthread_t th; pthread_create(&th, NULL, keys_loop, NULL); int was = 0;
+    for (int i = 0; i < 6000; i++) { int k = g_keys; if (k != was) LOG("%5.2f s: PICO %s, select %s", i / 100.0, k & N3L_F_SYSTEM ? "down" : "up", k & N3L_F_SELECT ? "down" : "up"); was = k; usleep(10000); }
+    return 0;
+  }
   if (test == 2) { // wear sensor test, 30 seconds
     pthread_t th; pthread_create(&th, NULL, worn_loop, NULL); int was = -1;
     for (int i = 0; i < 300; i++) { if (g_worn != was) { was = g_worn; LOG("%4.1f s: %s", i / 10.0, (const char *[]){"unknown", "not worn", "worn"}[was]); } usleep(100000); }
@@ -228,7 +259,7 @@ int main(int argc, char **argv) {
   else if (!strcmp(tx, "auto")) { int f = open("/dev/hidg0", O_WRONLY | O_NONBLOCK); g_tx = f < 0 ? TX_BINDER : TX_HIDG; if (f >= 0) close(f); }
   else { LOG("unknown transport %s", tx); return 2; }
   while (load_clients()) sleep(3); // at boot PICO's services come up after us
-  { pthread_t th; if (!pthread_create(&th, NULL, worn_loop, NULL)) pthread_detach(th); }
+  { pthread_t th; if (!pthread_create(&th, NULL, worn_loop, NULL)) pthread_detach(th); if (!pthread_create(&th, NULL, keys_loop, NULL)) pthread_detach(th); }
   if (g_tx != TX_SOCKET && p_motor) { pthread_t th; if (!pthread_create(&th, NULL, buzz_loop, NULL)) pthread_detach(th); } // before the realtime priority, which it would inherit
   struct sched_param sp = {.sched_priority = 2}; if (sched_setscheduler(0, SCHED_FIFO, &sp)) LOG("no realtime priority (not root), continuing");
   LOG("running, transport %s, %d Hz", (const char *[]){"hidg", "binder", "socket"}[g_tx], rate);

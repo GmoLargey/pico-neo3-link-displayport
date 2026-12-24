@@ -1,0 +1,107 @@
+{
+  "action_manifest_version": 0,
+  "alias_info": {},
+  "app_key": "openvr.component.vrcompositor",
+  "bindings": {
+    "/actions/lasermouse": {
+      "poses": [
+        {
+          "output": "/actions/lasermouse/in/Pointer",
+          "path": "/user/head/pose/raw"
+        }
+      ],
+      "sources": [
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/lasermouse/in/leftclick"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/select"
+        }
+      ]
+    },
+    "/actions/lasermouse_secondary": {
+      "sources": [
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/lasermouse_secondary/in/SwitchLaserHand"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/select"
+        }
+      ]
+    },
+    "/actions/quickrecenter": {
+      "sources": [
+        {
+          "inputs": {
+            "long": {
+              "output": "/actions/quickrecenter/in/recenter"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/system"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/quickrecenter/in/recenter"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/recenter"
+        }
+      ]
+    },
+    "/actions/system": {
+      "sources": [
+        {
+          "inputs": {
+            "single": {
+              "output": "/actions/system/in/toggledashboard"
+            }
+          },
+          "mode": "complex_button",
+          "path": "/user/head/input/system"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/system/in/takescreenshot"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/screenshot"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/system/in/mutemicrophone"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/mute"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/system/in/toggledashboard"
+            }
+          },
+          "mode": "button",
+          "path": "/user/head/input/menu"
+        }
+      ]
+    }
+  },
+  "category": "steamvr_input",
+  "controller_type": "pico_hmd",
+  "description": "PICO button on the headset: press for the dashboard, hold to recentre. Select button: click where you look.",
+  "name": "Neo 3 Link headset buttons",
+  "options": {},
+  "simulated_actions": []
+}

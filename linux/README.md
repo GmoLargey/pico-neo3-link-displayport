@@ -15,7 +15,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 - A Wayland desktop that lends displays to VR, such as KDE Plasma, and glibc 2.38 or newer (Ubuntu 24.04, SteamOS 3.9)
 - **SteamVR**, started once and closed again, and `python3`
 - The headset's cable with both plugs, DisplayPort and USB
-- For touch: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.5), see "Without USB debugging" there
+- For touch: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.6), see "Without USB debugging" there
 
 ## Start
 
@@ -41,7 +41,6 @@ Change settings in SteamVR under **Settings > Neo 3 Link**, or in `~/.local/shar
 ## Known limits
 
 - The window, mirror and hidden area tools are for Windows only.
-- The controllers look like Quest 2 controllers, because PICO's models can't be included.
 - Change the refresh rate only with `start.sh`. If you changed it another way and the picture stays black, restart the computer.
 
 ## Something wrong?

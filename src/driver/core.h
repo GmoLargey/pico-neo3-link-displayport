@@ -228,10 +228,11 @@ struct ControllerPredictor {
   // that looks like a controller running at another frame rate. So the pose is carried along with the reported speed and pulled towards the
   // measured one with the time constant tau. Off in quick movement and for big corrections. Call after push() with the same pose.
   double calmT = -1; V3 calmP; Q calmQ;
-  void calm(Pose &q, double t, double tau) {
+  // sensitivity: 2 lets go of the smoothing at half the speed, 0.5 at twice the speed.
+  void calm(Pose &q, double t, double tau, double sensitivity = 1) {
     if (n < 2 || tau <= 0 || calmT != s[1].t) { if (t != calmT || tau <= 0) { calmP = q.p; calmQ = q.q; calmT = s[0].t; } }
     else {
-      double dt = s[0].t - s[1].t, k = 1 - std::exp(-dt / tau), fast = quick(); auto pull = [&](double much) { return k + (1 - k) * std::max(fast, much); };
+      double dt = s[0].t - s[1].t, k = 1 - std::exp(-dt / tau), fast = std::max(rise(topV * sensitivity, 0.2, 0.8), rise(topW * sensitivity, 1, 4)); auto pull = [&](double much) { return k + (1 - k) * std::max(fast, much); };
       V3 p = calmP + (s[0].v + s[1].v) * (dt / 2), e = q.p - p; calmP = p + e * pull(rise(len(e), 0.01, 0.03));
       Q o = normalized(fromRotvec((s[0].w + s[1].w) * (dt / 2)) * calmQ); V3 r = rotvec(q.q * conj(o)); calmQ = normalized(fromRotvec(r * pull(rise(len(r), 0.05, 0.15))) * o); calmT = s[0].t;
     }
@@ -335,6 +336,16 @@ struct Config {
   std::string str(const char *k, const char *d) const { auto i = kv.find(k); return i == kv.end() ? d : i->second; }
   double num(const char *k, double d) const { auto i = kv.find(k); if (i == kv.end()) return d; char *e; double v = std::strtod(i->second.c_str(), &e); return e == i->second.c_str() || !std::isfinite(v) ? d : v; }
 };
+// Sections of SteamVR's settings file with a field of view chosen for a game but without the format SteamVR needs to act on it.
+inline std::vector<std::string> fovWithoutFormat(const std::string &t) {
+  std::vector<std::string> r; const std::string key = "\"fovScale\"";
+  for (size_t a = t.find(key); a != std::string::npos; a = t.find(key, a + 1)) {
+    const size_t open = t.rfind('{', a), close = t.find('}', a), colon = t.find(':', a); if (open == std::string::npos || close == std::string::npos || colon > close) continue;
+    if (const size_t f = t.find("\"fovScaleFormat\"", open); f < close) continue; if (std::atoi(t.c_str() + colon + 1) == 100) continue;
+    const size_t e = t.rfind('"', open), b = e == std::string::npos || !e ? std::string::npos : t.rfind('"', e - 1); if (b != std::string::npos) r.push_back(t.substr(b + 1, e - b - 1));
+  }
+  return r;
+}
 inline Lens lensFrom(const Config &c) { // the names used in the community's distortion.ini
   Lens l; for (int i = 0; i < 11; i++) l.k[i] = c.num(("DISTORTION_C10_K_" + std::to_string(i)).c_str(), l.k[i]);
   for (int i = 0; i < 6; i++) l.colour[i] = c.num(("CHROMATIC_ABERRATION_" + std::to_string(i)).c_str(), l.colour[i]);

@@ -1,0 +1,91 @@
+{
+  "jsonid": "input_profile",
+  "controller_type": "pico_hmd",
+  "device_class": "TrackedDeviceClass_HMD",
+  "resource_root": "n3ldp",
+  "driver_name": "n3ldp",
+  "legacy_binding": "{n3ldp}/input/legacy_bindings_n3ldp_hmd.json",
+  "input_bindingui_mode": "hmd",
+  "should_show_binding_errors": false,
+  "input_bindingui_right": {
+    "image": "{n3ldp}/input/n3ldp_hmd.svg"
+  },
+  "input_source": {
+    "/input/system": {
+      "type": "button",
+      "click": true,
+      "order": 1,
+      "binding_image_point": [
+        484,
+        236
+      ]
+    },
+    "/input/select": {
+      "type": "button",
+      "click": true,
+      "order": 2,
+      "binding_image_point": [
+        484,
+        290
+      ]
+    },
+    "/proximity": {
+      "type": "button",
+      "click": true,
+      "order": 3,
+      "binding_image_point": [
+        250,
+        236
+      ]
+    },
+    "/pose/raw": {
+      "type": "pose",
+      "binding_image_point": [
+        250,
+        300
+      ]
+    },
+    "/input/recenter": {
+      "type": "button",
+      "click": true,
+      "order": 4,
+      "binding_image_point": [
+        250,
+        330
+      ]
+    },
+    "/input/screenshot": {
+      "type": "button",
+      "click": true,
+      "order": 5,
+      "binding_image_point": [
+        250,
+        350
+      ]
+    },
+    "/input/mute": {
+      "type": "button",
+      "click": true,
+      "order": 6,
+      "binding_image_point": [
+        250,
+        370
+      ]
+    },
+    "/input/menu": {
+      "type": "button",
+      "click": true,
+      "order": 7,
+      "binding_image_point": [
+        250,
+        390
+      ]
+    }
+  },
+  "default_bindings": [
+    {
+      "app_key": "openvr.component.vrcompositor",
+      "binding_url": "vrcompositor_bindings_n3ldp_hmd.json"
+    }
+  ]
+}

@@ -20,9 +20,13 @@ constexpr double kPageScale = 1.5; constexpr int kPageScaleMin = 1;
 constexpr double kPageScale = 0.8; constexpr int kPageScaleMin = 0; // the Deck starts below 1, and the limit has to be a whole number
 #endif
 const PageRow kPage[] = {
+  {"picoControllers", "picoControllers", true, 1},
   {"bodyHips", "bodyHips", true, 1}, {"bodyFeet", "bodyFeet", true, 1}, {"bodyKnees", "bodyKnees", true, 1}, {"bodyChest", "bodyChest", true, 0}, {"bodyElbows", "bodyElbows", true, 0},
   {"headsetSound", "headsetSound", true, 1}, {"ignoreStuckThumb", "stuckThumbrestMs", true, 500},
   {"vibrationPercent", "hapticStrength", false, 1, 100, 0, 100, 0}, {"stickDeadzonePercent", "stickDeadzone", false, 0.04, 100, 0, 20, 0},
+  {"handTracking", "handTracking", true, 0}, {"handsAsControllers", "handsAsControllers", true, 0}, {"controllerSmoothing", "controllerSmoothMs", false, 60, 1, 0, 200, 0}, {"controllerSensitivityPercent", "controllerSensitivity", false, 1, 100, 25, 300, 0}, {"controllerLead", "controllerExtraMs", false, 0, 1, 0, 40, 0},
+  {"sharpnessPercent", "sharpness", false, 0, 100, 0, 100, 0}, {"brightnessPercent", "brightness", false, 1, 100, 50, 150, 0},
+  {"contrastPercent", "contrast", false, 1, 100, 50, 150, 0}, {"saturationPercent", "saturation", false, 1, 100, 0, 200, 0}, {"vibrancePercent", "vibrance", false, 0, 100, -100, 100, 0},
   {"hiddenArea", "hiddenAreaSize", false, 0, 1, 80, 141, 0, true}, {"pictureTimingMs", "vsyncToPhotonsMs", false, 14, 1, 5, 30, 1}, {"renderResolution", "renderScale", false, kPageScale, 1, kPageScaleMin, 4, 1}};
 constexpr int kPageRows = sizeof kPage / sizeof kPage[0];
 
