@@ -1,10 +1,18 @@
 # Shared by install.ps1 and the test setup: puts the driver together in $Target.
-# PICO's artwork, controller models and lens profile are not part of this package; they are copied from the PICO Link installation on this PC.
+# PICO's controller models and icons are copied from the PICO Link installation on this PC. The package brings its own controller textures, menu binding and lens profile.
 function Copy-DriverFiles([string]$Source, [string]$PicoLink, [string]$Target) {
   $ErrorActionPreference = 'Stop'
   New-Item -ItemType Directory -Force $Target | Out-Null
-  $keepIni = Test-Path "$Target\n3ldp.ini"
-  Get-ChildItem $Source | Where-Object { -not ($keepIni -and $_.Name -eq 'n3ldp.ini') } | Copy-Item -Destination $Target -Recurse -Force
+  $res = "$PicoLink\driver\resources"
+  foreach ($d in 'icons', 'rendermodels\pico_neo3_leftcontroller', 'rendermodels\pico_neo3_rightcontroller') {
+    New-Item -ItemType Directory -Force "$Target\resources\$d" | Out-Null
+    try { Copy-Item "$res\$d\*" "$Target\resources\$d" -Recurse -Force } catch { throw "Files are in use. Close Steam completely (Steam > Exit) and try again. ($($_.Exception.Message))" } # Steam itself can hold the controller models
+  }
+  foreach ($s in 'left', 'right') { Copy-Item "$Source\..\skins\$s.tga" "$Target\resources\rendermodels\pico_neo3_${s}controller\${s}_controller_texture.tga" -Force } # short names in the download: Windows limits the length of a path
+  $keepIni = Test-Path "$Target\n3ldp.ini"; $keepLens = Test-Path "$Target\distortion.ini"
+  Get-ChildItem $Source | Where-Object { -not ($keepIni -and $_.Name -eq 'n3ldp.ini') -and -not ($keepLens -and $_.Name -eq 'distortion.ini') } | Copy-Item -Destination $Target -Recurse -Force
+  if (-not $keepLens -and (Test-Path "$PicoLink\driver\bin\win64\distortion.ini")) { Copy-Item "$PicoLink\driver\bin\win64\distortion.ini" $Target -Force } # someone's own lens values from a custom driver pack
+  foreach ($f in 'distortion.dll', 'distortion.ini') { if (Test-Path "$Target\bin\win64\$f") { Remove-Item "$Target\bin\win64\$f" } } # put there by earlier versions
   if ($keepIni) { # new settings are added, the values already set are kept
     $mine = @{}; foreach ($l in [IO.File]::ReadAllLines("$Target\n3ldp.ini")) { if ($l -match '^\s*([A-Za-z]\w*)\s*=\s*(.*?)\s*$') { $mine[$Matches[1]] = $Matches[2] } }
     if ($mine['minHapticMs'] -eq '50') { $mine.Remove('minHapticMs') } # an old default that was too short, not a choice
@@ -12,16 +20,10 @@ function Copy-DriverFiles([string]$Source, [string]$PicoLink, [string]$Target) {
     $rest = $mine.Keys | Where-Object { -not $known[$_] } | ForEach-Object { "$_ = $($mine[$_])" }
     [IO.File]::WriteAllLines("$Target\n3ldp.ini", [string[]](@($out) + @($rest)), (New-Object Text.UTF8Encoding $false))
   }
-  $res = "$PicoLink\driver\resources"
-  foreach ($d in 'icons', 'rendermodels\pico_neo3_leftcontroller', 'rendermodels\pico_neo3_rightcontroller') {
-    New-Item -ItemType Directory -Force "$Target\resources\$d" | Out-Null
-    Copy-Item "$res\$d\*" "$Target\resources\$d" -Recurse -Force
-  }
-  foreach ($f in 'legacy_bindings_pico_controller.json', 'vrcompositor_bindings_pico.json') {
+  foreach ($f in 'legacy_bindings_pico_controller.json') {
     $text = [IO.File]::ReadAllText("$res\input\$f").Replace('{pico}', '{n3ldp}')
     [IO.File]::WriteAllText("$Target\resources\input\$f", $text, (New-Object Text.UTF8Encoding $false))
   }
-  foreach ($f in 'distortion.dll', 'distortion.ini') { if (Test-Path "$PicoLink\driver\bin\win64\$f") { Copy-Item "$PicoLink\driver\bin\win64\$f" "$Target\bin\win64" -Force } }
 }
 
 # SteamVR only takes a panel off the Windows desktop (direct mode) if the panel is in the "direct_mode" list of its settings,

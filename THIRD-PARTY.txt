@@ -34,7 +34,12 @@ Parts by others
    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-2. PICO
-   No files from PICO are included. The PC installer copies the controller models, icons, menu bindings and lens profile
-   from the PICO Link installation on your own PC. The controller profile was written to match PICO Link's, so that saved
-   bindings keep working. "PICO" and "Neo 3 Link" are names of their owner.
+2. PICO and GmoLargey's custom driver pack
+   These files come from GmoLargey's custom DisplayPort driver pack, which is shared with PICO's permission. They are not covered
+   by the GPL:
+     package/pc/skins                      controller textures, changed from PICO's
+     package/pc/n3ldp/distortion.ini       lens profile
+     package/pc/n3ldp/resources/input/vrcompositor_bindings_pico.json   menu binding, changed from PICO's
+   No program files from PICO are included. The PC installer copies the controller models, icons and game bindings from the
+   PICO Link installation on your own PC. The controller profile was written to match PICO Link's, so that saved bindings keep
+   working. "PICO" and "Neo 3 Link" are names of their owner.

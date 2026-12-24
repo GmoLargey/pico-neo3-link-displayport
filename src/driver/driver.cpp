@@ -6,6 +6,7 @@
 #include "link.h"
 #include "wifi.h"
 #include "core.h"
+#include "rate.h"
 #include "openvr_min.h"
 #include "hand_poses.h"
 #include <atomic>
@@ -46,7 +47,7 @@ struct Settings {
     s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 20), 0.0, 40.0) / 1000; s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000;
     s.tune = c.num("tuneWithControllers", 0) != 0; s.vsyncToPhotons = c.num("vsyncToPhotonsMs", 11) / 1000; s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
     s.headPrediction = c.num("headPrediction", 1); s.ctrlPrediction = c.num("controllerPrediction", 1); s.stickDeadzone = c.num("stickDeadzone", 0.04);
-    s.ipd = c.num("ipdMm", 0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 2.5); s.frequency = c.num("displayFrequency", 90);
+    s.ipd = c.num("ipdMm", 0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 4.0); s.frequency = c.num("displayFrequency", 90);
     s.fov = std::clamp(c.num("fovDegrees", 94), 60.0, 120.0); s.minHaptic = c.num("minHapticMs", 100) / 1000; s.hapticGap = std::clamp(c.num("hapticGapMs", 30), 0.0, 100.0) / 1000; s.minStrength = c.num("minHapticStrength", 0.3); s.hapticGain = c.num("hapticStrength", 1);
     // Left hand; mirrored for the right. PICO's driver has one grip for the empty void and another while a game runs.
     s.ctrlRot[0] = {c.num("controllerPitch", 23), c.num("controllerYaw", 6), c.num("controllerRoll", -5)}; s.ctrlRot[1] = {c.num("gamePitch", 24), c.num("gameYaw", 1), c.num("gameRoll", 4)};
@@ -92,10 +93,9 @@ vr::DriverPose_t makePose(const Pose &s, double offset, double scale, double max
 }
 
 // ---------------------------------------------------------------- headset
-using DistortionFn = void (*)(int eye, float u, float v, float ipd, float *left, float *right, vr::DistortionCoordinates_t *out);
 struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   std::atomic<uint32_t> id{~0u}; uint64_t c = 0; Settings s = cfg(); std::mutex lock; Optics optics; float groups[12] = {}; bool haveGroups = false;
-  DistortionFn external = nullptr; vr::DriverPose_t last = blankPose(true); std::string boundaryFile;
+  vr::DriverPose_t last = blankPose(true); std::string boundaryFile;
 
   void selectAxis() { // PICO calibrates the lens axis for three IPD ranges
     if (haveGroups) memcpy(optics.axis, groups + (optics.ipd <= 0.060f ? 0 : optics.ipd <= 0.065f ? 4 : 8), 16);
@@ -105,7 +105,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     setS(c, vr::Prop_TrackingSystemName, "pico"); setS(c, vr::Prop_ManufacturerName, "Pico"); setS(c, vr::Prop_ModelNumber, "Pico Neo 3 Link");
     setS(c, vr::Prop_SerialNumber, "PICO-N3L-DP"); setS(c, vr::Prop_HardwareRevision, "V1.0"); setS(c, vr::Prop_DriverVersion, "n3ldp 1.0"); setS(c, vr::Prop_ControllerType, "pico_hmd");
     setB(c, vr::Prop_WillDriftInYaw, false); setB(c, vr::Prop_ContainsProximitySensor, true); setB(c, vr::Prop_HasCamera, false); setB(c, vr::Prop_IsOnDesktop, s.window);
-    setF(c, vr::Prop_UserHeadToEyeDepthMeters, 0); setF(c, vr::Prop_DisplayFrequency, (float)s.frequency);
+    setF(c, vr::Prop_UserHeadToEyeDepthMeters, 0); { double real = s.window ? 0 : displayRate(); setF(c, vr::Prop_DisplayFrequency, (float)(real ? real : s.frequency)); logf(real ? "the headset's display runs at %.2f Hz" : "refresh rate of the headset's display unknown, using %.0f Hz from the settings", real ? real : s.frequency); }
     setF(c, vr::Prop_SecondsFromVsyncToPhotons, (float)s.vsyncToPhotons);
     if (!boundaryFile.empty()) setS(c, vr::Prop_DriverProvidedChaperonePath, boundaryFile); // SteamVR reads it when the universe is set
     setU(c, vr::Prop_CurrentUniverseId, 12); // the universe PICO's driver uses, so an existing room setup still applies
@@ -160,7 +160,6 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   vr::DistortionCoordinates_t ComputeDistortion(int32_t eye, float u, float v) override {
     vr::DistortionCoordinates_t d; Optics o; { std::lock_guard l(lock); o = optics; }
     distort(o, eye & 1, u, v, (float(*)[2]) & d);
-    if (external) external(eye & 1, u, v, o.ipd, o.axis, o.axis + 2, &d);
     return d;
   }
 };
@@ -478,7 +477,7 @@ private:
 
 // ---------------------------------------------------------------- provider
 class Provider : public vr::IServerTrackedDeviceProvider {
-  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0; HMODULE dist_ = nullptr;
+  std::unique_ptr<Session> s_; std::wstring ini_; FILETIME iniTime_{}; double nextCheck_ = 0; bool added_[2]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0;
 
   bool loadIni() { // true if it changed
     WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(ini_.c_str(), GetFileExInfoStandard, &a);
@@ -523,16 +522,14 @@ public:
     std::wstring dir = moduleDir(); ini_ = dir + L"\\..\\..\\n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons;
     if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
     s_.reset(new Session);
-    dist_ = LoadLibraryExW((dir + L"\\distortion.dll").c_str(), 0, LOAD_WITH_ALTERED_SEARCH_PATH); // PICO's lens profile, copied from PICO Link by the installer
-    s_->hmd.external = dist_ ? (DistortionFn)GetProcAddress(dist_, "ComputeDistortion") : nullptr;
-    logf("version 1.0, lens profile: %s", s_->hmd.external ? "PICO Link's distortion.dll" : "built in");
+    { std::ifstream f(dir + L"\\..\\..\\distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }
     s_->start();
     for (int i = 0; i < 200 && !(s_->gotAxis && s_->boundaryDirty && s_->gotIpd); i++) Sleep(10); // have lens calibration and boundary before SteamVR asks for them
     s_->opticsDirty = false; if (s_->boundaryDirty.exchange(false)) applyBoundary(false);
     if (!g_host->TrackedDeviceAdded("PICO-N3L-DP", vr::TrackedDeviceClass_HMD, &s_->hmd)) { logf("SteamVR refused the headset"); s_.reset(); return vr::VRInitError_Init_HmdNotFound; }
     return 0;
   }
-  void Cleanup() override { if (s_) s_->stop(); s_.reset(); if (dist_) FreeLibrary(dist_); dist_ = nullptr; }
+  void Cleanup() override { if (s_) s_->stop(); s_.reset(); }
   const char *const *GetInterfaceVersions() override {
     static const char *const v[] = {"ITrackedDeviceServerDriver_005", "IServerTrackedDeviceProvider_004", "IVRDisplayComponent_002", "IVRDriverInput_003", "IVRServerDriverHost_006", "IVRProperties_001", nullptr}; return v;
   }
