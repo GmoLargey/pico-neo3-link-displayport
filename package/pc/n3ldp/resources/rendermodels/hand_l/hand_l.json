@@ -1,0 +1,75 @@
+{
+ "components": {
+  "body": {
+   "filename": "pointer.obj",
+   "component_local": {
+    "origin": [
+     0.03,
+     -0.004,
+     0.07
+    ],
+    "rotate_xyz": [
+     -21.3,
+     -3.0,
+     0.0
+    ]
+   }
+  },
+  "tip": {
+   "component_local": {
+    "origin": [
+     0.03,
+     -0.004,
+     0.07
+    ],
+    "rotate_xyz": [
+     -21.3,
+     -3.0,
+     0.0
+    ]
+   }
+  },
+  "handgrip": {
+   "component_local": {
+    "origin": [
+     0,
+     0.003,
+     0.097
+    ],
+    "rotate_xyz": [
+     5.0,
+     0,
+     0
+    ]
+   }
+  },
+  "base": {
+   "component_local": {
+    "origin": [
+     0,
+     -0.014,
+     0.174
+    ],
+    "rotate_xyz": [
+     -0.8,
+     -180,
+     0
+    ]
+   }
+  },
+  "grip": {
+   "component_local": {
+    "origin": [
+     0,
+     0.003,
+     0.097
+    ],
+    "rotate_xyz": [
+     5.0,
+     0,
+     0
+    ]
+   }
+  }
+ }
+}

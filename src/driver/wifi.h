@@ -14,7 +14,7 @@ namespace n3l {
 class WifiLink {
   SOCKET s_ = INVALID_SOCKET; std::thread t_; std::atomic<bool> run_{false}; uint32_t number_ = 0; sockaddr_in app_{}; bool have_ = false; uint16_t seq_ = 0;
   static sockaddr_in to(uint32_t net) { sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(N3W_PORT); a.sin_addr.s_addr = net; return a; }
-  void hello(const sockaddr_in &a) { n3w_hello h{}; h.h = {N3W_MAGIC, N3W_VERSION, N3W_HELLO, 0, number_}; sendto(s_, (const char *)&h, sizeof h, 0, (const sockaddr *)&a, sizeof a); }
+  void hello(const sockaddr_in &a) { n3w_hello h{}; h.hands = wantHands ? 1 : 0; h.h = {N3W_MAGIC, N3W_VERSION, N3W_HELLO, 0, number_}; sendto(s_, (const char *)&h, sizeof h, 0, (const sockaddr *)&a, sizeof a); }
   static std::vector<uint32_t> networks() { // the broadcast address of every network this PC is on
 #ifdef _WIN32
     std::vector<uint32_t> r; ULONG n = 0; GetIpAddrTable(0, &n, FALSE); if (!n) return r;
@@ -41,7 +41,9 @@ class WifiLink {
       }
       fd_set f; FD_ZERO(&f); FD_SET(s_, &f); timeval t{0, 50000};
       if (select((int)s_ + 1, &f, 0, 0, &t) <= 0) { got({}, false, nowSeconds()); continue; }
-      n3w_data d{}; sockaddr_in a{}; socklen_t al = sizeof a; int n = (int)recvfrom(s_, (char *)&d, sizeof d, 0, (sockaddr *)&a, &al); now = nowSeconds();
+      n3w_data d{}; n3w_hands k; static_assert(sizeof k < 1400 && sizeof k != sizeof d && sizeof k > sizeof d); uint8_t raw[sizeof k]; sockaddr_in a{}; socklen_t al = sizeof a; int n = (int)recvfrom(s_, (char *)raw, sizeof raw, 0, (sockaddr *)&a, &al); now = nowSeconds();
+      if (n > 0) memcpy(&d, raw, std::min<size_t>(n, sizeof d));
+      if (n == (int)sizeof k && d.h.type == N3W_HANDS && d.h.magic == N3W_MAGIC && d.h.version == N3W_VERSION && d.h.number == number_ && have_ && a.sin_addr.s_addr == app_.sin_addr.s_addr) { memcpy(&k, raw, sizeof k); if (hands) hands(k, now); continue; }
       if (n < N3W_SHORT || d.h.magic != N3W_MAGIC || d.h.version != N3W_VERSION || d.h.type != N3W_DATA || d.h.number != number_) continue;
       if ((d.flags & N3W_F_BODY) && n != (int)sizeof d) continue;
       if (have_ && a.sin_addr.s_addr != app_.sin_addr.s_addr) continue; // another headset
@@ -51,6 +53,7 @@ class WifiLink {
     }
   }
 public:
+  std::atomic<bool> wantHands{false}; std::function<void(const n3w_hands &, double)> hands; // set before start
   // got(packet, true, time) for each packet, got({}, false, time) when none came for 50 ms. state(1 found / 0 lost, address).
   bool start(const std::string &fixed, std::function<void(const n3w_data &, bool, double)> got, std::function<void(int, const char *)> state) {
     WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); s_ = socket(AF_INET, SOCK_DGRAM, 0); if (s_ == INVALID_SOCKET) return false;

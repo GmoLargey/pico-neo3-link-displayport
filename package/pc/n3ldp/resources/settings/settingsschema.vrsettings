@@ -5,6 +5,27 @@
   "driver": "n3ldp",
   "values": [
    {
+    "name": "/settings/driver_n3ldp/picoControllers",
+    "type": "bool",
+    "control": "toggle",
+    "label": "PICO controllers",
+    "text": "Off to use other controllers. Restart SteamVR the first time."
+   },
+   {
+    "name": "/settings/driver_n3ldp/handTracking",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Hand tracking (experimental)",
+    "text": "Put the controllers down. Needs the headset app."
+   },
+   {
+    "name": "/settings/driver_n3ldp/handsAsControllers",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Hands act as controllers",
+    "text": "Only for games that ignore real hands."
+   },
+   {
     "name": "/settings/driver_n3ldp/headsetSound",
     "type": "bool",
     "control": "toggle",
@@ -31,6 +52,39 @@
     "min": "/driver_n3ldp/stickDeadzonePercent/min",
     "max": "/driver_n3ldp/stickDeadzonePercent/max",
     "detent": "/driver_n3ldp/stickDeadzonePercent/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/controllerSmoothing",
+    "type": "float",
+    "control": "slider",
+    "label": "Controller smoothing (ms)",
+    "min": "/driver_n3ldp/controllerSmoothing/min",
+    "max": "/driver_n3ldp/controllerSmoothing/max",
+    "detent": "/driver_n3ldp/controllerSmoothing/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/controllerSensitivityPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Controller sensitivity (%, higher is more direct)",
+    "min": "/driver_n3ldp/controllerSensitivityPercent/min",
+    "max": "/driver_n3ldp/controllerSensitivityPercent/max",
+    "detent": "/driver_n3ldp/controllerSensitivityPercent/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/controllerLead",
+    "type": "float",
+    "control": "slider",
+    "label": "Fast movement lead (ms)",
+    "min": "/driver_n3ldp/controllerLead/min",
+    "max": "/driver_n3ldp/controllerLead/max",
+    "detent": "/driver_n3ldp/controllerLead/snap",
     "step": 1,
     "decimals": 0
    },
@@ -70,6 +124,66 @@
     "type": "bool",
     "control": "toggle",
     "label": "Body trackers: elbows"
+   },
+   {
+    "name": "/settings/driver_n3ldp/sharpnessPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Sharpening (%)",
+    "min": "/driver_n3ldp/sharpnessPercent/min",
+    "max": "/driver_n3ldp/sharpnessPercent/max",
+    "detent": "/driver_n3ldp/sharpnessPercent/snap",
+    "step": 5,
+    "decimals": 0,
+    "windows_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/brightnessPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Brightness (%)",
+    "min": "/driver_n3ldp/brightnessPercent/min",
+    "max": "/driver_n3ldp/brightnessPercent/max",
+    "detent": "/driver_n3ldp/brightnessPercent/snap",
+    "step": 5,
+    "decimals": 0,
+    "windows_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/contrastPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Contrast (%)",
+    "min": "/driver_n3ldp/contrastPercent/min",
+    "max": "/driver_n3ldp/contrastPercent/max",
+    "detent": "/driver_n3ldp/contrastPercent/snap",
+    "step": 5,
+    "decimals": 0,
+    "windows_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/saturationPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Saturation (%)",
+    "min": "/driver_n3ldp/saturationPercent/min",
+    "max": "/driver_n3ldp/saturationPercent/max",
+    "detent": "/driver_n3ldp/saturationPercent/snap",
+    "step": 5,
+    "decimals": 0,
+    "windows_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/vibrancePercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Vibrance (%)",
+    "min": "/driver_n3ldp/vibrancePercent/min",
+    "max": "/driver_n3ldp/vibrancePercent/max",
+    "detent": "/driver_n3ldp/vibrancePercent/snap",
+    "step": 5,
+    "decimals": 0,
+    "windows_only": true
    },
    {
     "name": "/settings/driver_n3ldp/hiddenArea",

@@ -9,17 +9,17 @@
   "should_show_binding_errors": true,
   "compatibility_mode_controller_type": "oculus_touch",
   "input_bindingui_left": {
-    "image": "{n3ldp}/icons/controller_left.svg"
+    "image": "{n3ldp}/icons/controller_left.png"
   },
   "input_bindingui_right": {
-    "image": "{n3ldp}/icons/controller_right.svg"
+    "image": "{n3ldp}/icons/controller_right.png"
   },
   "input_source": {
     "/input/joystick": {
       "type": "joystick",
       "binding_image_point": [
-        280,
-        200
+        207,
+        150
       ],
       "click": true,
       "touch": true,
@@ -28,8 +28,8 @@
     "/input/trigger": {
       "type": "trigger",
       "binding_image_point": [
-        122,
-        200
+        181,
+        269
       ],
       "value": true,
       "touch": true,
@@ -38,8 +38,8 @@
     "/input/grip": {
       "type": "trigger",
       "binding_image_point": [
-        195,
-        390
+        257,
+        273
       ],
       "value": true,
       "touch": true,
@@ -49,8 +49,8 @@
       "type": "button",
       "side": "right",
       "binding_image_point": [
-        240,
-        240
+        208,
+        188
       ],
       "click": true,
       "touch": true,
@@ -60,8 +60,8 @@
       "type": "button",
       "side": "right",
       "binding_image_point": [
-        210,
-        210
+        176,
+        191
       ],
       "click": true,
       "touch": true,
@@ -71,8 +71,8 @@
       "type": "button",
       "side": "left",
       "binding_image_point": [
-        240,
-        240
+        208,
+        188
       ],
       "click": true,
       "touch": true,
@@ -82,8 +82,8 @@
       "type": "button",
       "side": "left",
       "binding_image_point": [
-        210,
-        210
+        176,
+        191
       ],
       "click": true,
       "touch": true,
@@ -92,8 +92,8 @@
     "/input/thumbrest": {
       "type": "button",
       "binding_image_point": [
-        300,
-        230
+        181,
+        214
       ],
       "click": false,
       "touch": true,
@@ -102,8 +102,8 @@
     "/input/application_menu": {
       "type": "button",
       "binding_image_point": [
-        270,
-        250
+        241,
+        169
       ],
       "click": true,
       "touch": true,
@@ -112,8 +112,8 @@
     "/input/system": {
       "type": "button",
       "binding_image_point": [
-        280,
-        300
+        241,
+        186
       ],
       "click": true,
       "touch": true,
@@ -124,8 +124,8 @@
       "side": "right",
       "skeleton": "/skeleton/hand/right",
       "binding_image_point": [
-        200,
-        550
+        394,
+        323
       ]
     },
     "/input/skeleton/left": {
@@ -133,50 +133,50 @@
       "side": "left",
       "skeleton": "/skeleton/hand/left",
       "binding_image_point": [
-        200,
-        550
+        394,
+        323
       ]
     },
     "/output/haptic": {
       "type": "vibration",
       "binding_image_point": [
-        192,
-        139
+        328,
+        242
       ]
     },
     "/pose/raw": {
       "type": "pose",
       "binding_image_point": [
-        214,
-        216
+        123,
+        198
       ]
     },
     "/pose/base": {
       "type": "pose",
       "binding_image_point": [
-        211,
-        250
+        415,
+        336
       ]
     },
     "/pose/handgrip": {
       "type": "pose",
       "binding_image_point": [
-        284,
-        346
+        357,
+        295
       ]
     },
     "/pose/tip": {
       "type": "pose",
       "binding_image_point": [
-        214,
-        216
+        123,
+        198
       ]
     },
     "/pose/openxr_aim": {
       "type": "pose",
       "binding_image_point": [
-        214,
-        216
+        123,
+        198
       ]
     }
   },

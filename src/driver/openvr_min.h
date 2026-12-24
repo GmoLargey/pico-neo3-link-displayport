@@ -20,7 +20,7 @@ struct DriverPose_t {
 };
 static_assert(sizeof(DriverPose_t) == 0x118);
 enum { TrackingResult_Running_OK = 200, TrackingResult_Running_OutOfRange = 201 };
-enum { TrackedDeviceClass_HMD = 1, TrackedDeviceClass_Controller = 2, TrackedDeviceClass_GenericTracker = 3 };
+enum { TrackedDeviceClass_HMD = 1, TrackedDeviceClass_Controller = 2, TrackedDeviceClass_GenericTracker = 3, TrackedDeviceClass_DisplayRedirect = 5 };
 enum { TrackedControllerRole_LeftHand = 1, TrackedControllerRole_RightHand = 2, TrackedControllerRole_OptOut = 3 };
 enum { VRInitError_None = 0, VRInitError_Init_InterfaceNotFound = 105, VRInitError_Init_HmdNotFound = 108 };
 enum { VREvent_LensDistortionChanged = 110, VREvent_SceneApplicationChanged = 404, VREvent_Input_HapticVibration = 1700 };
@@ -36,11 +36,14 @@ enum Prop : int32_t {
   Prop_DisplayDebugMode = 2044, Prop_DriverProvidedChaperonePath = 2048,
   Prop_AudioPlayback = 2300, Prop_AudioRecording = 2301, // ids of the headset's own sound devices
   Prop_ControllerRoleHint = 3007, Prop_NamedIconPathDeviceOff = 5001, Prop_DisplayHiddenArea_Start = 5100, // + 2 * mesh type + eye
+  Prop_UserConfigPath = 6000, // of the driver itself
   Prop_ControllerType = 7000 };
 
 typedef uint64_t PropertyContainerHandle_t, VRInputComponentHandle_t;
 struct PropertyWrite_t { Prop prop; int32_t writeType, eSetError; void *pvBuffer; uint32_t unBufferSize, unTag; int32_t eError; };
 static_assert(sizeof(PropertyWrite_t) == 0x28);
+struct PropertyRead_t { Prop prop; void *pvBuffer; uint32_t unBufferSize, unTag, unRequiredBufferSize; int32_t eError; };
+static_assert(sizeof(PropertyRead_t) == 0x20);
 #ifndef _WIN32
 #pragma pack(push, 4) // SteamVR for Linux packs its events like this, for historical reasons
 #endif
@@ -98,6 +101,11 @@ struct IVRDriverInput {
                                           const VRBoneTransform_t *gripLimit, uint32_t count, VRInputComponentHandle_t *) = 0;
   virtual int32_t UpdateSkeletonComponent(VRInputComponentHandle_t, int32_t motionRange, const VRBoneTransform_t *, uint32_t count) = 0;
 };
+struct IVRDriverInput4 : IVRDriverInput { // newer SteamVR versions: poses that move against their device
+  static constexpr auto Version = "IVRDriverInput_004";
+  virtual int32_t CreatePoseComponent(PropertyContainerHandle_t, const char *, VRInputComponentHandle_t *) = 0;
+  virtual int32_t UpdatePoseComponent(VRInputComponentHandle_t, const HmdMatrix34_t *offset, double) = 0;
+};
 struct ITrackedDeviceServerDriver {
   static constexpr auto Version = "ITrackedDeviceServerDriver_005";
   virtual int32_t Activate(uint32_t) = 0;
@@ -129,6 +137,13 @@ struct IVRServerDriverHost {
   virtual void RequestRestart(const char *, const char *, const char *, const char *) = 0;
   virtual uint32_t GetFrameTimings(void *, uint32_t) = 0;
   virtual void SetDisplayEyeToHead(uint32_t, const HmdMatrix34_t &l, const HmdMatrix34_t &r) = 0;
+};
+struct IVRCompositorPluginProvider {
+  static constexpr auto Version = "IVRCompositorPluginProvider_001";
+  virtual int32_t Init(IVRDriverContext *) = 0;
+  virtual void Cleanup() = 0;
+  virtual const char *const *GetInterfaceVersions() = 0;
+  virtual void *GetComponent(const char *) = 0;
 };
 struct IServerTrackedDeviceProvider {
   static constexpr auto Version = "IServerTrackedDeviceProvider_004";

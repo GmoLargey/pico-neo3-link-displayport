@@ -3,9 +3,7 @@ NEO 3 LINK COMMUNITY DISPLAYPORT DRIVER (beta) by GmoLargey - no root needed
 YOU NEED
   - Pico Neo 3 Link with its DisplayPort cable
   - The headset's Wi-Fi and the PC on the same home network (only for touch and body tracking)
-  - Windows 10 or 11 with SteamVR (started at least once)
-  - PICO Link installed on the PC, from https://www.picoxr.com/uk/products/neo3-link
-    (the program on PICO's software page is a different one). It never has to be opened.
+  - Windows 10 or 11 with SteamVR (started at least once). PICO Link isn't needed on the PC.
 
 INSTALL (once)
   1. Unpack the whole zip first. Close SteamVR and PICO Link.
@@ -30,7 +28,8 @@ IMPORTANT
       PICO Link on the headset > gear > Auto-Start PICO Link: off
       Question "Start DP Connection": leave "Turn on automatically next time" unticked
     Without the app you still have picture, tracking and buttons, but no touch and no body tracking.
-  - Keep PICO Link on the PC installed but closed: opening it can put its own driver back.
+  - You can uninstall PICO Link from the PC. If you keep it, leave it closed:
+    opening it can put its own driver back.
     The window then shows "Repair".
   - 72 or 90 Hz: choose it in the window under "Advanced configuration", with the DisplayPort cable plugged in and
     SteamVR closed. The headset goes back to its own menus: start DisplayPort mode again, then SteamVR.

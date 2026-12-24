@@ -16,7 +16,7 @@
         <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#35C9A5"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="k" Property="Fill" Value="#06251F"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#EAF2F3"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#EAF2F3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="b" Background="#2B4852" CornerRadius="7" Padding="14,5" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter/></Border>
+    <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#EAF2F3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="14,5"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="b" Background="#2B4852" CornerRadius="7" Padding="{TemplateBinding Padding}" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter/></Border>
       <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#35C9A5"/><Setter Property="Foreground" Value="#06251F"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#EAF2F3"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
     <Style x:Key="Half" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" Height="20"><Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Border></ControlTemplate></Setter.Value></Setter></Style>
     <Style TargetType="Slider"><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider"><Track x:Name="PART_Track" Height="20">
@@ -27,7 +27,7 @@
     <Style x:Key="Dim" TargetType="TextBlock"><Setter Property="Foreground" Value="#9DB4BA"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style x:Key="Dot" TargetType="Ellipse"><Setter Property="Width" Value="10"/><Setter Property="Height" Value="10"/><Setter Property="Fill" Value="#5B737B"/><Setter Property="Margin" Value="0,1,9,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   </Window.Resources>
-  <StackPanel Margin="20,16,20,16">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20,16,20,16">
     <DockPanel><TextBlock x:Name="version" DockPanel.Dock="Right" Style="{StaticResource Dim}" VerticalAlignment="Bottom" Margin="0,0,0,3"/><TextBlock><Run FontSize="23" FontWeight="Bold" Text="Neo 3 Link"/><Run Foreground="#9DB4BA" Text="  Community DisplayPort driver"/></TextBlock></DockPanel>
 
     <Grid Margin="0,14,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -52,10 +52,19 @@
 
     <Border Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel x:Name="settings"><TextBlock Style="{StaticResource Head}">Settings</TextBlock>
       <DockPanel Margin="0,12,0,0"><TextBlock Width="118">Body trackers</TextBlock><WrapPanel x:Name="parts"/></DockPanel>
+      <CheckBox x:Name="pads" Margin="0,12,0,0" Content="Use the PICO controllers"/>
+      <TextBlock Style="{StaticResource Dim}" FontSize="12.5" Margin="47,2,0,0">Off if you play with other controllers. Restart SteamVR the first time.</TextBlock>
+      <CheckBox x:Name="handsOn" Margin="0,12,0,0" Content="Hand tracking (experimental)"/>
+      <TextBlock Style="{StaticResource Dim}" FontSize="12.5" Margin="47,2,0,0">Works when you put the controllers down. Needs the headset app. Games such as VRChat get every finger.</TextBlock>
+      <CheckBox x:Name="handPads" Margin="47,8,0,0" Visibility="Collapsed" Content="Hands act as controllers, for games that ignore real hands"/>
+      <TextBlock Margin="0,14,0,0">Picture</TextBlock>
+      <UniformGrid x:Name="pictureMore" Columns="2"/>
       <WrapPanel Margin="0,14,0,0"><Button x:Name="hidden" Margin="0,0,10,0" Content="Adjust hidden area"/><Button x:Name="mirror" Margin="0,0,10,0" Content="Mirror window"/><Button x:Name="ini" Margin="0,0,10,0" Content="All settings"/><Button x:Name="reset" Content="Reset to defaults"/></WrapPanel>
       <DockPanel Margin="0,14,0,0"><TextBlock Width="118" VerticalAlignment="Center">OpenXR runtime</TextBlock><Button x:Name="xr" DockPanel.Dock="Right" Style="{StaticResource Main}" Margin="12,0,0,0" Content="Use SteamVR"/><Ellipse x:Name="xrDot" Style="{StaticResource Dot}"/><TextBlock x:Name="xrText" Style="{StaticResource Dim}" VerticalAlignment="Center"/></DockPanel>
       <CheckBox x:Name="advanced" Margin="0,14,0,0" Content="Advanced configuration"/>
       <StackPanel x:Name="more" Visibility="Collapsed">
+        <UniformGrid x:Name="tracking" Columns="2"/>
+        <TextBlock Style="{StaticResource Dim}" FontSize="12.5" Margin="0,4,0,0">Smoothing calms slow movements. Higher sensitivity lets go of it sooner. Fast lead shows quick movements further ahead: more if controllers trail, less if they overshoot.</TextBlock>
         <DockPanel Margin="0,12,0,0"><TextBlock Width="118">Picture timing</TextBlock><TextBlock x:Name="photonsText" DockPanel.Dock="Right" Width="142" TextAlignment="Right"/><Slider x:Name="photons" Minimum="5" Maximum="30" SmallChange="0.5" LargeChange="1" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center"/></DockPanel>
         <TextBlock Style="{StaticResource Dim}" FontSize="12.5" Margin="118,2,0,0">Experimental, default is 14 ms. World moves with your head on quick turns: more. Against your head: less. Works while you play.</TextBlock>
         <DockPanel Margin="0,12,0,0"><TextBlock Width="118" TextWrapping="Wrap">Render resolution override</TextBlock><TextBlock x:Name="scaleText" DockPanel.Dock="Right" Width="142" TextAlignment="Right"/><Slider x:Name="scale" Minimum="1" Maximum="4" SmallChange="0.1" LargeChange="0.1" TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center"/></DockPanel>
@@ -63,6 +72,13 @@
         <DockPanel Margin="0,12,0,0"><TextBlock Width="118" VerticalAlignment="Center">Refresh rate</TextBlock><StackPanel Orientation="Horizontal"><RadioButton x:Name="hz72" GroupName="hz" Content="72 Hz"/><RadioButton x:Name="hz90" GroupName="hz" Content="90 Hz" Margin="8,0,0,0"/></StackPanel></DockPanel>
         <TextBlock x:Name="hzText" Style="{StaticResource Dim}" FontSize="12.5" Margin="118,4,0,0"/></StackPanel></StackPanel></Border>
 
+    <Border x:Name="gestures" Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="Collapsed"><StackPanel><TextBlock Style="{StaticResource Head}">Hand gestures</TextBlock>
+      <TextBlock Style="{StaticResource Dim}" Margin="0,4,0,0">Choose what each gesture does in SteamVR. Changes work at once, also while you play.</TextBlock>
+      <StackPanel x:Name="gesturesPalm"/>
+      <TextBlock Style="{StaticResource Dim}" FontSize="12.5" Margin="0,8,0,0">If a gesture gets in the way in a game, set it to Nothing. VRChat uses the left palm and index finger for its own menu.</TextBlock>
+      <StackPanel x:Name="gesturesPoint"/>
+      <TextBlock x:Name="gesturesPads" Style="{StaticResource Dim}" Margin="0,12,0,0" Visibility="Collapsed">Your hands act as controllers: a pinch is the trigger, a fist is the grip.</TextBlock></StackPanel></Border>
+
     <WrapPanel Margin="4,14,0,0"><Button x:Name="guide" Style="{StaticResource Link}" Content="Guide"/><Button x:Name="help" Style="{StaticResource Link}" Content="Report a problem"/><Button x:Name="offPc" Style="{StaticResource Link}" Content="Remove from PC"/><Button x:Name="offHmd" Style="{StaticResource Link}" Content="Remove from headset"/></WrapPanel>
-  </StackPanel>
+  </StackPanel></ScrollViewer>
 </Window>

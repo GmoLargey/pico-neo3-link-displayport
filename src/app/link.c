@@ -36,12 +36,14 @@ static void say(const char *s) { pthread_mutex_lock(&g_lock); snprintf(g_problem
 static void *T, *C;
 static int (*p_head)(void *, int64_t, pico_pose *, pico_pose *), (*p_keys)(void *, void *), (*p_status)(void *, void *);
 static int (*p_trackers)(void *, void *), (*p_state)(void *, void *), (*p_body)(void *, int64_t, void *), (*p_start)(void *, int, int);
+typedef struct { int64_t t; int32_t hand, frame; /* 1: the headset's fixed room, as the head over the cable. 2: moved by the last recentring, which is what plain GetHandState gives */ uint8_t rest[64]; } pico_hand_ask;
+static int (*p_hand)(void *, const void *, void *); static int g_hands; // PICO's hand tracking, which runs by itself while the controllers are put away
 static const char *load(void) {
   void *t = dlopen("libtrackingclient.pxr.so", RTLD_NOW), *c = dlopen("libpxrcontrollerclient.pxr.so", RTLD_NOW);
   if (!t || !c) return "This headset's system does not have PICO's Neo 3 libraries, so this app cannot work here.";
   void *(*mt)(void), *(*mc)(void); *(void **)&mt = dlsym(t, "CreateClient"); *(void **)&mc = dlsym(c, "createControllerClient");
   *(void **)&p_head = dlsym(t, "GetHeadData"); *(void **)&p_keys = dlsym(c, "GetControllerKeyData"); *(void **)&p_status = dlsym(c, "getControllerStatus");
-  *(void **)&p_trackers = dlsym(t, "getSwiftTrackerInfo"); *(void **)&p_state = dlsym(t, "GetSwiftState"); *(void **)&p_body = dlsym(t, "GetBodyTrackingData"); *(void **)&p_start = dlsym(t, "SetBodyTrackingMode");
+  *(void **)&p_trackers = dlsym(t, "getSwiftTrackerInfo"); *(void **)&p_state = dlsym(t, "GetSwiftState"); *(void **)&p_body = dlsym(t, "GetBodyTrackingData"); *(void **)&p_start = dlsym(t, "SetBodyTrackingMode"); *(void **)&p_hand = dlsym(t, "GetHandStateWithParam");
   if (!mt || !mc || !p_head || !p_keys || !p_status) return "This headset's system is too different from the one this app was made for (5.13.7).";
   if (!T) T = mt();
   if (!C) C = mc();
@@ -57,6 +59,23 @@ static int read_keys(int hand, n3l_keys *o, int *battery) {
   o->stick_v = s->rocker_v; o->stick_h = s->rocker_h; o->trigger = s->trigger_value; o->grip = s->grip_value; *battery = s->battery; return 1;
 }
 static int unit(const double *q) { double n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]; return n > 0.98 && n < 1.02; }
+
+// PICO's record of one hand: state (0 not seen) at 0, 26 joints of 40 bytes from 0x20 (flags, turn, place, radius), the pointing ray's turn and start at 0x44C, two times in seconds at 0x488: what the hand is predicted for, and the camera picture it comes from.
+static void send_hands(int s, const struct sockaddr_in *pc, const n3w_data *d, int64_t now) {
+  static union { uint8_t b[0x498]; uint8_t room[0x800]; } r; static double picture; static int64_t picture_at; static uint16_t seq; n3w_hands o; memset(&o, 0, sizeof o); double when = 0, from = 0;
+  for (int h = 0; h < 2; h++) {
+    memset(&r, 0, sizeof r); const pico_hand_ask ask = {.hand = h, .frame = 1}; if (p_hand(T, &ask, &r)) return;
+    double t[2]; memcpy(t, r.b + 0x488, 16); if (t[1] > from) from = t[1]; when = t[0]; n3w_hand *k = &o.hand[h]; memcpy(&k->state, r.b, 2); if (!(k->state & 1)) continue;
+    float w[3]; memcpy(w, r.b + 0x20 + 40 + 24, 12); int good = 1;
+    for (int j = 0; j < 26; j++) { float p[3]; memcpy(p, r.b + 0x20 + 40 * j + 24, 12); for (int i = 0; i < 3; i++) { float m = (p[i] - w[i]) * 10000; if (!(fabsf(m) < 5000)) { good = 0; m = 0; } k->joint[j][i] = (int16_t)lrintf(m); } }
+    for (int j = 0; j < 26; j++) { float q[4]; memcpy(q, r.b + 0x20 + 40 * j + 8, 16); double n = sqrt((double)q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); if (!(n > 0.9 && n < 1.1)) good = 0; else for (int i = 0; i < 4; i++) k->turn[j][i] = (int16_t)lrint(q[i] / n * 32767); }
+    float a[7]; memcpy(a, r.b + 0x44C, 28); double n = sqrt((double)a[0] * a[0] + a[1] * a[1] + a[2] * a[2] + a[3] * a[3]); int ray = n > 0.9 && n < 1.1; for (int i = 0; i < 3; i++) if (!(fabsf(a[4 + i] - w[i]) < 1)) ray = 0;
+    if (ray) { for (int i = 0; i < 3; i++) k->aim[i] = (int16_t)lrintf((a[4 + i] - w[i]) * 10000); for (int i = 0; i < 4; i++) k->aim_turn[i] = (int16_t)lrint(a[i] / n * 32767); }
+    memcpy(k->wrist, w, 12); k->seen = (uint8_t)good;
+  }
+  if (from != picture) { picture = from; picture_at = now; } if (from <= 0 || now - picture_at > 250000000LL) return; // no new camera pictures: hand tracking rests, the controllers are in use
+  double ahead = when - now * 1e-9; o.ahead_us = fabs(ahead) < 0.2 ? (int32_t)(ahead * 1e6) : 0; o.h = d->h; o.h.type = N3W_HANDS; o.h.zero = 0; o.seq = ++seq; o.t_us = d->t_us; o.head = d->head; sendto(s, &o, sizeof o, 0, (const struct sockaddr *)pc, sizeof *pc);
+}
 
 static volatile int g_dp, g_window;
 JNIEXPORT jboolean JNICALL Java_io_github_gmolargey_n3ldp_Link_dp(JNIEnv *e, jclass c) { (void)e; (void)c; return g_dp != 0; }
@@ -84,7 +103,7 @@ JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jcla
       if (n < 0) break;
       if (n != sizeof q || q.h.magic != N3W_MAGIC || q.h.version != N3W_VERSION || q.h.type != N3W_HELLO || !home_network(a.sin_addr.s_addr)) continue;
       int same = a.sin_addr.s_addr == pc.sin_addr.s_addr; if (!same && heard && now - heard < 3000000000LL) continue; // one PC at a time
-      pc = a; number = q.h.number; heard = now;
+      pc = a; number = q.h.number; heard = now; g_hands = q.hands == 1;
     }
     if (now - slow > 500000000LL) { // twice a second: what changes rarely
       slow = now; autos = auto_start(); g_dp = dp = in_dp(); if (dp) dp_at = now;
@@ -104,6 +123,7 @@ JNIEXPORT void JNICALL Java_io_github_gmolargey_n3ldp_Link_run(JNIEnv *env, jcla
     if (busy) {
       pico_pose raw, room; memset(&raw, 0, sizeof raw); memset(&room, 0, sizeof room);
       if (p_head(T, now, &raw, &room) >= 0 && unit(room.q)) { d.flags |= N3W_F_HEAD; for (int i = 0; i < 3; i++) d.head.p[i] = (float)room.p[i]; for (int i = 0; i < 4; i++) d.head.q[i] = (float)room.q[i]; }
+      if (g_hands && p_hand && d.flags & N3W_F_HEAD) send_hands(s, &pc, &d, now);
       if (calibrated) d.flags |= N3W_F_CALIBRATED;
       if (on) {
         has_body = p_body(T, now, &body) == 0; int moved = 0;
