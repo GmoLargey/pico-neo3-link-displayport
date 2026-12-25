@@ -1,6 +1,6 @@
 # Neo 3 Link Community DisplayPort driver
 
-**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** It adds the touch controls PICO's software leaves out, steadier head tracking and full body tracking. No root needed, and the picture is still sent straight to the headset's panel, not streamed.
+**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** It adds the touch controls PICO's software leaves out, steadier tracking, controllers that sit where you hold them, and full body tracking. No root needed, and the picture is still sent straight to the headset's panel, not streamed.
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
@@ -11,7 +11,11 @@
 | **Touch** on sticks, buttons, triggers and thumb rests | missing | works in games |
 | **Full body tracking** with PICO Motion Trackers | missing | SteamVR trackers |
 | **Quick head movements** | the world shakes along | much steadier |
+| **Controllers in SteamVR and games** | drawn too far forward | where you hold them |
+| **Your thumb in games** | does not follow your touch | on the stick, button or thumb rest you touch |
 | **Refresh rate and resolution** | PICO Link, files to edit | in one window |
+
+**New in beta 8:** controllers and hands line up in games, your thumb goes where you touch, steadier tracking while the controllers vibrate, and a new PC window. [All changes](../../releases/tag/v1.0.0-beta.8)
 
 ## What you need
 
@@ -47,27 +51,33 @@ To leave DisplayPort mode, press the top button on the right side of the headset
 
 ## Settings
 
-The window has one page for each area: **Home**, **Picture**, **Tracking**, **System** and **Advanced**.
+The window on your PC has a page for each area. Most settings work at once, also while you play.
 
-- **Body trackers:** switch hips, feet, knees, chest and elbows on or off.
-- **In the headset:** open SteamVR's **Settings** and choose **Neo 3 Link**. It has sound, vibration, stick dead zone, body trackers and hidden area. With SteamVR's advanced settings on, it also has picture timing and render resolution override. The mark on a slider is the default.
-- **Other controllers:** switch **PICO controllers** off and restart SteamVR once, so it also loads the drivers of your other controllers. Lining up the two tracking systems is up to you, for example with OpenVR Space Calibrator. Do that while the PICO controllers are still on.
-- **Hand tracking (experimental):** switch it on, open the headset app and put the controllers down. Games get real hands with every finger, as VRChat uses them. For games that only know controllers choose "Hands act as controllers": pinch is the trigger, a fist is the grip, there is no thumbstick.
-- **Hand gestures:** turn your right palm to your face and pinch for SteamVR's menu. If that gets in the way in a game, press **Hand gestures** on the **Tracking** page: SteamVR's menu, recentre, screenshot, mute the microphone or nothing, for each hand, with the index or middle finger. You can also choose which gesture clicks in SteamVR's menu.
-- **Picture adjustments (Windows only):** sharpening, brightness, contrast, saturation and vibrance. The sliders work while you play. They use a little graphics card time once you move one.
-- **Controller tracking:** smoothing, sensitivity and lead for fast movements. In the PC window they are on the **Advanced** page.
-- **Headset buttons (rooted headsets only):** press the PICO button for SteamVR's dashboard, hold it to recentre. The select button clicks where you look. Change both in SteamVR under **Settings > Controllers > Manage controller bindings**. The top button still leaves DisplayPort mode.
-- **Sound:** SteamVR switches to the headset's speakers and microphone by itself. To use other devices, choose them in SteamVR under **Settings > Audio**.
-- **Hidden area:** stops games drawing the corners you can't see through the lenses. Start a game first, because it doesn't show in the empty SteamVR void. The window shows how much you save. Press **Save and close** when it looks right, then restart the game.
-- **OpenXR runtime:** has to be SteamVR, or many games won't find this headset. Virtual Desktop and others can change it. If they did, the window shows it and **Use SteamVR** sets it back.
-- **Reset to defaults:** puts every setting back. Your old values are kept in a file next to them.
-- **Mirror window:** the full view with the right shape, also for recording in OBS.
-- **Advanced page:**
-  - *Render resolution override:* raises the resolution that SteamVR calls 100%, and shows it per eye. The default is 1.5. It goes up to 4.0, but few PCs can run games above 2.0. In SteamVR, set **Render Resolution** to **Custom** and 100%, not **Auto**, which raises it further.
-  - *Refresh rate:* 72 or 90 Hz. The headset leaves DisplayPort mode to change it, so start that again.
-  - *Picture timing:* experimental, the default is 14 ms.
+**Picture**
+- **Sharpness and colour** (Windows only): sharpening, brightness, contrast, saturation and vibrance. They use a little graphics card time once you move one.
+- **Hidden area:** stops games drawing the edges you can't see through the lenses. Start a game first and press **Adjust**. Press **Save and close** when it looks right, then restart the game.
+- **Mirror window:** the full view on your monitor, also for recording in OBS.
 
-In SteamVR's menus, hold the **PICO button** to recentre and the **menu button** to take a screenshot.
+**Tracking**
+- **Use the PICO controllers:** switch this off to play with other controllers, and restart SteamVR once. Line up the two tracking systems first, for example with OpenVR Space Calibrator.
+- **Hand tracking (experimental):** switch it on, open the headset app and put the controllers down. Games such as VRChat get every finger. For games that only know controllers, switch on **Hands act as controllers**: pinch is the trigger, a fist is the grip, there is no thumbstick.
+- **Hand gestures:** turn your right palm to your face and pinch for SteamVR's menu. Here you can choose what each pinch does: menu, recentre, screenshot, mute the microphone or nothing.
+- **Body trackers:** hips, feet, knees, chest and elbows.
+
+**System**
+- **OpenXR runtime:** has to be SteamVR, or many games won't find this headset. If another program changed it, **Use SteamVR** sets it back.
+- **Settings file and Reset to defaults:** a reset keeps your old values in a file next to it.
+- **Remove the driver,** from the PC or the headset.
+
+**Advanced**
+- **Controller movement:** smoothing, sensitivity and fast lead.
+- **Picture timing:** experimental, the default is 14 ms.
+- **Resolution:** what SteamVR calls 100%. The default is 1.5, and few PCs can run games above 2.0. In SteamVR, set **Render Resolution** to **Custom** and 100%, not **Auto**.
+- **Refresh rate:** 72 or 90 Hz. The headset leaves DisplayPort mode to change it, so start that again.
+
+**In the headset:** SteamVR's **Settings > Neo 3 Link** has most of these too, plus sound, vibration strength and length, and stick dead zone. Picture timing and resolution only show there with SteamVR's advanced settings on.
+
+**Buttons:** in SteamVR's menus, hold the **PICO button** to recentre and the **menu button** to take a screenshot. On rooted headsets, the headset's own PICO and select buttons work too.
 
 ![Choosing what hand gestures do](docs/gestures.png)
 
@@ -84,6 +94,8 @@ In SteamVR's menus, hold the **PICO button** to recentre and the **menu button**
 | Touch or tracking went back to how it was | PICO Link is still on your PC and put its own driver back. Uninstall it, or close it, then close SteamVR and press **Repair**. |
 | Windows uses the headset as a second monitor | Start SteamVR once. It takes the headset off the desktop again. |
 | It stays a monitor, or SteamVR says error 306 | Close SteamVR and press **Install again** under "This PC". |
+| Hands or lasers shake while the controllers vibrate | In SteamVR's **Settings > Neo 3 Link**, make **Vibration length** shorter. |
+| Hands sit wrong in games where you set your own offsets with PICO Link | Set those offsets back in the game, or put `gameGrip = 1` in the settings file. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
 | A game doesn't start in the headset | Check **OpenXR runtime** on the **System** page. |
 | The picture or controllers feel wrong after changing settings | Press **Reset to defaults**. |
@@ -101,6 +113,8 @@ Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` fr
 - **Not supported:** the Neo 3 Pro and PICO's Business Streaming. AMD graphics cards are untested.
 - **Tested with:** one rooted headset (system 5.13.7.0) and one without root, 72 and 90 Hz, Windows 11 and an RTX 3080 Ti.
 - **Source:** everything is in [`src`](src) and built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs), so people can see who made it.
+
+**Like it?** You can support my work on [Ko-fi](https://ko-fi.com/virtuallyreal) or [GitHub Sponsors](https://github.com/sponsors/GmoLargey).
 
 Thanks to **Niko** for the menu button fix, and to the PicoXR community.
 
