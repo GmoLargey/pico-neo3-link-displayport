@@ -58,8 +58,8 @@ static class Headset {
 
 static class Pc {
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey"; // who made this release: put your own name here if you publish a changed version
-  public const string Version = "1.0.0-beta.11", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
-  static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
+  public const string Version = "1.0.0-beta.12", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
+  public static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
   static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName, Here = Path.GetDirectoryName(Exe);
   public static readonly string Files = Directory.Exists(Path.Combine(Here, "files")) ? Path.Combine(Here, "files") : Here; // the installers
@@ -146,7 +146,7 @@ static class Pc {
   // --- settings: the driver's n3ldp.ini, and one small file for this program
   public static string Get(string file, string key, string other) { try { foreach (var l in File.ReadAllLines(file)) { var m = Regex.Match(l, @"^\s*(\w+)\s*=\s*(.*?)\s*$"); if (m.Success && m.Groups[1].Value == key) return m.Groups[2].Value; } } catch (IOException) { } return other; }
   public static double Number(string key, double other) { double v; return double.TryParse(Get(Ini, key, ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : other; }
-  public static void Set(string file, string key, string value) {
+  [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.Synchronized)] public static void Set(string file, string key, string value) { // one at a time: several threads write window.ini
     var l = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>(); int i = l.FindIndex(x => Regex.IsMatch(x, @"^\s*" + key + @"\s*=")); if (i < 0) l.Add(key + " = " + value); else l[i] = key + " = " + value;
     Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllLines(file, l, new UTF8Encoding(false));
   }
@@ -154,12 +154,15 @@ static class Pc {
 
   // --- the copy that stays on this PC, so the unpacked download is not needed any more
   public static string Kept { get { return Path.Combine(Target, "setup", "Neo 3 Link.exe"); } }
+  static void Put(string from, string to) { // the old file may still be held for a moment: by the helper on its way out, or by a virus scanner
+    var b = File.ReadAllBytes(from); for (int i = 0; ; i++) try { File.WriteAllBytes(to, b); return; } catch (IOException) { if (i >= 60) throw; System.Threading.Thread.Sleep(250); }
+  }
   static void Copy(string from, string to) { // contents only
-    Directory.CreateDirectory(to); foreach (var f in Directory.GetFiles(from)) File.WriteAllBytes(Path.Combine(to, Path.GetFileName(f)), File.ReadAllBytes(f)); foreach (var d in Directory.GetDirectories(from)) Copy(d, Path.Combine(to, Path.GetFileName(d)));
+    Directory.CreateDirectory(to); foreach (var f in Directory.GetFiles(from)) Put(f, Path.Combine(to, Path.GetFileName(f))); foreach (var d in Directory.GetDirectories(from)) Copy(d, Path.Combine(to, Path.GetFileName(d)));
   }
   static string Menu { get { return Path.Combine(Env("N3LDP_MENU", Environment.GetFolderPath(Environment.SpecialFolder.Programs)), "Neo 3 Link.lnk"); } }
   public static void Keep() {
-    if (!Same(Exe, Kept)) { string s = Path.Combine(Target, "setup"); Copy(Path.Combine(Files, "pc"), Path.Combine(s, "files", "pc")); Copy(Path.Combine(Files, "headset"), Path.Combine(s, "files", "headset")); File.WriteAllBytes(Kept, File.ReadAllBytes(Exe)); }
+    if (!Same(Exe, Kept)) { string s = Path.Combine(Target, "setup"); Copy(Path.Combine(Files, "pc"), Path.Combine(s, "files", "pc")); Copy(Path.Combine(Files, "headset"), Path.Combine(s, "files", "headset")); Put(Exe, Kept); }
     Link(Menu); if (File.Exists(Desk) || Get(Own, "desktopIcon", "0") != "1") { Link(Desk); Set(Own, "desktopIcon", "1"); } // an icon the user has deleted stays away when updating
   }
   static string Desk { get { return Path.Combine(Env("N3LDP_DESKTOP", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)), "Neo 3 Link.lnk"); } }

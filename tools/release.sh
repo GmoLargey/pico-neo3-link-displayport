@@ -1,7 +1,7 @@
 #!/bin/bash
 [ -f package/headset/n3ldp.apk ] || { echo "run tools/build_app.sh first"; exit 1; }
 # Makes the download (zip) and the public source tree in build/release ("public": only the source tree). Run from the project root in Git Bash, after tools/build.sh.
-set -e; ver() { grep -oE "[ ,]$1 = \"[^\"]+" src/window/headset.cs | cut -d'"' -f2; }; V=$(ver Version); A=$(ver AppVersion); grep -q "versionName=\"$A\"" src/app/AndroidManifest.xml; O=build/release; N=Neo3Link-DisplayPort-$V
+set -e; ver() { grep -oE "[ ,]$1 = \"[^\"]+" src/window/headset.cs | cut -d'"' -f2; }; V=$(ver Version); A=$(ver AppVersion); grep -q "versionName=\"$A\"" src/app/AndroidManifest.xml; [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]{2})?$ ]] || { echo "version $V: write the beta number with two digits (09, 12). GitHub sorts releases of the same day by name, as text, so 9 would stand above 11"; exit 1; }; O=build/release; N=Neo3Link-DisplayPort-$V
 rm -rf "$O/public"; mkdir -p "$O/public"
 if [ "$1" != public ]; then rm -rf "$O/$N" "$O/$N.zip"; mkdir -p "$O/$N/files"
 [ -f "package/Neo 3 Link.exe" ] || { echo "run tools/build_window.sh first"; exit 1; }

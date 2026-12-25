@@ -37,9 +37,13 @@
       <StackPanel DockPanel.Dock="Top" Margin="14,0,0,20"><TextBlock FontSize="21" FontWeight="Bold">Neo 3 Link</TextBlock><TextBlock Style="{StaticResource Small}">Community DisplayPort driver</TextBlock></StackPanel>
       <StackPanel DockPanel.Dock="Top"><RadioButton x:Name="navHome" GroupName="nav" Style="{StaticResource Nav}" IsChecked="True" Content="Home"/><RadioButton x:Name="navPicture" GroupName="nav" Style="{StaticResource Nav}" Content="Picture"/><RadioButton x:Name="navTracking" GroupName="nav" Style="{StaticResource Nav}" Content="Tracking"/><RadioButton x:Name="navSystem" GroupName="nav" Style="{StaticResource Nav}" Content="System"/><RadioButton x:Name="navAdvanced" GroupName="nav" Style="{StaticResource Nav}" Content="Advanced"/></StackPanel>
       <StackPanel DockPanel.Dock="Bottom"><TextBlock x:Name="version" Style="{StaticResource Small}" Margin="14,12,0,2"/>
+        <Button x:Name="update" Style="{StaticResource Link}" FontSize="12" HorizontalAlignment="Left" Margin="14,3,0,8" Content="Check for updates"/>
         <Button x:Name="kofi" Style="{StaticResource Link}" FontSize="12" HorizontalAlignment="Left" Margin="14,5,0,0" Content="&#x2665; Support on Ko-fi" ToolTip="https://ko-fi.com/virtuallyreal"/><Button x:Name="sponsor" Style="{StaticResource Link}" FontSize="12" HorizontalAlignment="Left" Margin="14,5,0,0" Content="&#x2665; GitHub Sponsors" ToolTip="https://github.com/sponsors/GmoLargey"/></StackPanel>
     </DockPanel></Border>
-    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"><Grid Margin="24,20,24,20">
+    <DockPanel Grid.Column="1">
+    <Border x:Name="news" DockPanel.Dock="Top" Visibility="Collapsed" Background="#1F3E48" Padding="26,9,24,9"><DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="newsGet" Style="{StaticResource Main}" Content="Download"/><Button x:Name="newsLater" Margin="8,0,0,0" Content="Later"/></StackPanel>
+      <TextBlock x:Name="newsText" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"/></DockPanel></Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="24,20,24,20">
 
     <StackPanel x:Name="pageHome"><TextBlock Style="{StaticResource Title}">Home</TextBlock>
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -62,7 +66,7 @@
     <StackPanel x:Name="pagePicture" Visibility="Collapsed"><TextBlock Style="{StaticResource Title}">Picture</TextBlock>
       <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource Head}">Sharpness and colour</TextBlock><TextBlock Style="{StaticResource Small}" Margin="0,2,0,2">You see changes in the headset at once.</TextBlock><StackPanel x:Name="pictureMore"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Margin="0,12,0,0"><DockPanel><Button x:Name="hidden" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Adjust"/><StackPanel><TextBlock Style="{StaticResource Head}">Hidden area</TextBlock><TextBlock Style="{StaticResource Small}" Margin="0,2,12,0">Skips the edges your eyes can't see, for more speed. Adjust it inside a game.</TextBlock></StackPanel></DockPanel></Border>
-      <Border Style="{StaticResource Card}" Margin="0,12,0,0"><DockPanel><Button x:Name="mirror" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Open"/><StackPanel><TextBlock Style="{StaticResource Head}">Mirror window</TextBlock><TextBlock Style="{StaticResource Small}" Margin="0,2,12,0">Shows the game on your monitor, for recording or streaming.</TextBlock></StackPanel></DockPanel></Border></StackPanel>
+      <Border Style="{StaticResource Card}" Margin="0,12,0,0"><DockPanel><Button x:Name="mirror" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Open"/><StackPanel><TextBlock Style="{StaticResource Head}">Mirror window</TextBlock><TextBlock Style="{StaticResource Small}" Margin="0,2,12,0">A steady picture of your game. Record videos, take photos, see the frame time.</TextBlock></StackPanel></DockPanel></Border></StackPanel>
 
     <StackPanel x:Name="pageTracking" Visibility="Collapsed"><TextBlock Style="{StaticResource Title}">Tracking</TextBlock>
       <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource Head}">Controllers</TextBlock>
@@ -75,6 +79,8 @@
     <StackPanel x:Name="pageSystem" Visibility="Collapsed"><TextBlock Style="{StaticResource Title}">System</TextBlock>
       <Border Style="{StaticResource Card}"><DockPanel><Button x:Name="xr" DockPanel.Dock="Right" Style="{StaticResource Main}" VerticalAlignment="Center" Margin="12,0,0,0" Content="Use SteamVR"/><StackPanel><TextBlock Style="{StaticResource Head}">OpenXR runtime</TextBlock><DockPanel Margin="0,6,0,0"><Ellipse x:Name="xrDot" Style="{StaticResource Dot}"/><TextBlock x:Name="xrText" Style="{StaticResource Dim}" VerticalAlignment="Center"/></DockPanel></StackPanel></DockPanel></Border>
       <Border x:Name="files" Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel><DockPanel><WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="ini" Margin="0,0,10,0" Content="Open settings file"/><Button x:Name="reset" Content="Reset to defaults"/></WrapPanel><StackPanel><TextBlock Style="{StaticResource Head}">Settings</TextBlock><TextBlock Style="{StaticResource Small}" Margin="0,2,12,0">Everything is kept in one file.</TextBlock></StackPanel></DockPanel></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel><CheckBox x:Name="updates" Content="Tell me about new versions"/>
+        <TextBlock Style="{StaticResource Small}" Margin="47,2,0,0">Asks GitHub when this window opens, and once a day from the helper next to the clock.</TextBlock></StackPanel></Border>
       <Border Style="{StaticResource Card}" Margin="0,12,0,0"><DockPanel><WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="guide" Margin="0,0,10,0" Content="Guide"/><Button x:Name="help" Content="Report a problem"/></WrapPanel><TextBlock Style="{StaticResource Head}" VerticalAlignment="Center">Help</TextBlock></DockPanel></Border>
       <Border Style="{StaticResource Card}" Margin="0,12,0,0"><DockPanel><WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="offPc" Margin="0,0,10,0" Content="From this PC"/><Button x:Name="offHmd" Content="From the headset"/></WrapPanel><TextBlock Style="{StaticResource Head}" VerticalAlignment="Center">Remove the driver</TextBlock></DockPanel></Border></StackPanel>
 
@@ -88,5 +94,5 @@
         <TextBlock x:Name="scaleHelp" Style="{StaticResource Small}" Margin="130,2,0,0"/>
         <DockPanel Margin="0,12,0,0"><TextBlock Width="130" VerticalAlignment="Center">Refresh rate</TextBlock><StackPanel Orientation="Horizontal"><RadioButton x:Name="hz72" GroupName="hz" Content="72 Hz"/><RadioButton x:Name="hz90" GroupName="hz" Content="90 Hz" Margin="8,0,0,0"/></StackPanel></DockPanel>
         <TextBlock x:Name="hzText" Style="{StaticResource Small}" Margin="130,4,0,0"/></StackPanel></Border></StackPanel>
-    </Grid></ScrollViewer></Grid>
+    </Grid></ScrollViewer></DockPanel></Grid>
 </Window>
