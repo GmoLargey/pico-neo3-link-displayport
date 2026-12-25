@@ -119,7 +119,7 @@ static class Pc {
   static void Patient(Action a) { for (int i = 0; ; i++) try { a(); return; } catch (IOException) { if (i == 20) throw; System.Threading.Thread.Sleep(50); } } // another program may just be reading the file
   static bool Equal(string a, string b) { try { return File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b)); } catch (Exception) { return false; } }
   public static bool Installed { get { return File.Exists(Tool("driver_n3ldp.dll")) && Registered; } }
-  public static bool Current { get { return new[] { "driver_n3ldp.dll", "n3ldp_mirror.exe", "n3ldp_hidden.exe" }.All(f => Equal(Tool(f), Path.Combine(Files, "pc", "n3ldp", "bin", "win64", f))); } }
+  public static bool Current { get { return new[] { "driver_n3ldp.dll", "n3ldp_mirror.exe", "n3ldp_hidden.exe" }.All(f => Equal(Tool(f), Path.Combine(Files, "pc", "n3ldp", "bin", "win64", f))) && (!File.Exists(Kept) || Equal(Kept, Exe)); } } // the kept window too: the driver can be the same in two versions
 
   // --- programs
   public static int Run(string exe, string args, Action<string> line = null, int seconds = 20) {
