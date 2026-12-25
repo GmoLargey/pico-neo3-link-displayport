@@ -1,6 +1,6 @@
 // The window: installs both parts, shows what is connected and holds the common settings. The work is done by pc\*.ps1 and headset\install.ps1.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Reflection; using System.Text.RegularExpressions; using System.Threading; using System.Windows; using System.Windows.Controls; using System.Windows.Controls.Primitives; using System.Windows.Media; using System.Windows.Shapes; using System.Windows.Threading;
-[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.7")] [assembly: AssemblyInformationalVersion(Pc.Version)]
+[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.8")] [assembly: AssemblyInformationalVersion(Pc.Version)]
 
 class State { // read in the background, shown by Show()
   public bool SteamVR, PicoLink /* installed */, PicoLinkRuns, Installed, Current, PicoBack, Cable, Dp, VrRuns; public string Adb, Usb = "" /* "", many, unauthorized, offline, device */, App = "", AppSeen = ""; public bool AutoDp, NotNeo; public int Rate /* of the headset's display, 0 unknown */; public string Xr = "" /* what is set as OpenXR runtime instead of SteamVR */;
@@ -38,6 +38,7 @@ class Win {
     Btn("xr").Click += (o, e) => { var t = new Thread(() => { try { Pc.XrSteamVR(); } catch (System.ComponentModel.Win32Exception) { /* permission refused */ } Tray.Log("OpenXR runtime: " + (Pc.XrOther() == "" ? "SteamVR" : Pc.XrOther())); wake.Set(); }); t.IsBackground = true; t.Start(); };
     Btn("reset").Click += (o, e) => { if (!Ask("Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini.")) return; Pc.Reset(); Fill(); Tray.Log("settings reset"); Show(s); };
     Btn("hidden").Click += (o, e) => Process.Start(Pc.Tool("n3ldp_hidden.exe")); Btn("mirror").Click += (o, e) => Tool("n3ldp_mirror.exe"); Btn("ini").Click += (o, e) => Process.Start("notepad.exe", "\"" + Pc.Ini + "\"");
+    foreach (var n in new[] { "kofi", "sponsor" }) { var link = Btn(n); link.Click += (o, e) => Process.Start((string)link.ToolTip); }
     Btn("guide").Click += (o, e) => Process.Start(Pc.Guide + "#readme"); Btn("help").Click += (o, e) => Process.Start(Pc.Guide + "/issues");
     Btn("offPc").Click += (o, e) => { if (Ask("Take the driver out of SteamVR" + (Pc.HasPicoLink ? " and put PICO Link's driver back" : "") + "?\n\nYour settings and the driver's files stay in " + Pc.Target + ". You can delete that folder afterwards.")) Work("Removing from this PC", l => { Tray.Stop(); int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l); if (r == 0) Pc.Forget(); return r; }); };
     Btn("offHmd").Click += (o, e) => { if (Ask("Remove the app from the headset?\n\nThe headset has to be connected by USB.")) Work("Removing from the headset", l => Pc.Script(@"headset\install.ps1", "-Uninstall", l)); };
@@ -45,64 +46,71 @@ class Win {
     Slide("photons", "vsyncToPhotonsMs", v => { Text("photonsText").Text = Num(v) + " ms"; });
     Slide("scale", "renderScale", v => { Text("scaleText").Text = v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "  (" + Eye(v) + ")"; Text("scaleHelp").Text = "Raises the resolution per eye that SteamVR calls 100%. Default is 1.5. " + (v > 2.01 ? "Above 2.0 the gain is small and many games run out of graphics memory. " : "") + "In SteamVR, set Render Resolution to Custom and 100%, not Auto. Restart SteamVR to use a change."; });
     Switched(Get<CheckBox>("pads"), on => Pc.Set(Pc.Ini, "picoControllers", on ? "1" : "0"));
-    Switched(Get<CheckBox>("advanced"), on => { Pc.Set(Pc.Own, "advanced", on ? "1" : "0"); Advanced(on); });
+    foreach (var p in Pages) { string page = p; Get<RadioButton>("nav" + p).Checked += (o, e) => { foreach (var q in Pages) Get<StackPanel>("page" + q).Visibility = q == page ? Visibility.Visible : Visibility.Collapsed; }; }
     foreach (int hz in new[] { 72, 90 }) { int h = hz; Get<RadioButton>("hz" + h).Checked += (o, e) => { if (!filling) SetRate(h); }; }
     foreach (var p in new[] { "Hips", "Feet", "Knees", "Chest", "Elbows" }) { string key = "body" + p; var c = new CheckBox { Content = p, Margin = new Thickness(0, 0, 18, 0), Tag = key }; Switched(c, on => Pc.Set(Pc.Ini, key, on ? "1" : "0")); Get<WrapPanel>("parts").Children.Add(c); }
     Switched(Get<CheckBox>("handsOn"), on => { Pc.Set(Pc.Ini, "handTracking", on ? "1" : "0"); HandsOn(on); }); Switched(Get<CheckBox>("handPads"), on => { Pc.Set(Pc.Ini, "handsAsControllers", on ? "1" : "0"); HandsOn(true); });
-    Gestures();
+    Btn("gestures").Click += (o, e) => { if (hands == null) hands = Gestures(); if (hands.Owner == null) hands.Owner = w; hands.Show(); hands.Activate(); };
     Small("pictureMore", "Sharpening", "sharpness", 0, 100, 5, 0, 100, " %"); Small("pictureMore", "Brightness", "brightness", 50, 150, 5, 1, 100, " %"); Small("pictureMore", "Contrast", "contrast", 50, 150, 5, 1, 100, " %");
     Small("pictureMore", "Saturation", "saturation", 0, 200, 5, 1, 100, " %"); Small("pictureMore", "Vibrance", "vibrance", -100, 100, 5, 0, 100, " %");
     Small("tracking", "Smoothing", "controllerSmoothMs", 0, 200, 5, 60, 1, " ms"); Small("tracking", "Sensitivity", "controllerSensitivity", 25, 300, 5, 1, 100, " %"); Small("tracking", "Fast lead", "controllerExtraMs", 0, 40, 1, 0, 1, " ms");
-    w.MaxHeight = SystemParameters.WorkArea.Height; w.SizeChanged += (o, e) => { double low = w.Top + w.ActualHeight - SystemParameters.WorkArea.Bottom; if (low > 0) w.Top = Math.Max(SystemParameters.WorkArea.Top, w.Top - low); }; // stays on the screen when more is opened
+    w.MaxHeight = SystemParameters.WorkArea.Height;
     w.SourceInitialized += (o, e) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(w).Handle).AddHook(Hook);
-    w.Activated += (o, e) => { Fill(); usb = true; wake.Set(); }; w.Closed += (o, e) => { closed = true; wake.Set(); }; Fill();
+    w.Activated += (o, e) => { Fill(); usb = true; wake.Set(); }; w.Closing += (o, e) => closed = true; w.Closed += (o, e) => wake.Set(); Fill();
   }
   void Switched(CheckBox c, Action<bool> a) { c.Checked += (o, e) => { if (!filling) a(true); }; c.Unchecked += (o, e) => { if (!filling) a(false); }; } // not Click: screen readers switch without one
   void Slide(string name, string key, Action<double> show) { // shows at once, saves when the slider rests
     var sl = Get<Slider>(name); var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; save.Tick += (o, e) => { save.Stop(); Pc.Set(Pc.Ini, key, Num(sl.Value)); };
     sl.ValueChanged += (o, e) => { show(sl.Value); if (!filling) { save.Stop(); save.Start(); } }; show(sl.Value);
   }
-  readonly List<Slider> small = new List<Slider>(); // the short ones, two in a row: Tag is {key, default, factor}
+  static readonly string[] Pages = { "Home", "Picture", "Tracking", "System", "Advanced" };
+  readonly List<Slider> small = new List<Slider>(); // the short ones: Tag is {key, default, factor}
   void Small(string panel, string label, string key, double lo, double hi, double step, double def, double factor, string unit) {
     bool quick = panel == "pictureMore"; // seen at once in the headset
-    var name = new TextBlock { Text = label, Width = 96, VerticalAlignment = VerticalAlignment.Center }; var value = new TextBlock { Width = 58, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    var name = new TextBlock { Text = label, Width = 130, VerticalAlignment = VerticalAlignment.Center }; var value = new TextBlock { Width = 64, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     var sl = new Slider { Minimum = lo, Maximum = hi, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center, Tag = new object[] { key, def, factor } };
     System.Windows.Automation.AutomationProperties.SetAutomationId(sl, key); System.Windows.Automation.AutomationProperties.SetName(sl, label); DockPanel.SetDock(value, Dock.Right);
-    var row = new DockPanel { Margin = new Thickness(0, 10, 24, 0) }; row.Children.Add(name); row.Children.Add(value); row.Children.Add(sl); Get<UniformGrid>(panel).Children.Add(row); small.Add(sl);
+    var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) }; row.Children.Add(name); row.Children.Add(value); row.Children.Add(sl); Get<StackPanel>(panel).Children.Add(row); small.Add(sl);
     var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(quick ? 60 : 300) }; save.Tick += (o, e) => { save.Stop(); Pc.Set(Pc.Ini, key, Num(sl.Value / factor)); };
     Action show = () => value.Text = Num(sl.Value) + unit; sl.ValueChanged += (o, e) => { show(); if (!filling) { save.Stop(); save.Start(); } }; show();
   }
   static string Eye(double k) { return (int)(1832 * k / 4 + 1e-6) * 4 + " × " + (int)(1920 * k / 4 + 1e-6) * 4; } // as GetRecommendedRenderTargetSize in driver.cpp
   void HandsOn(bool on) {
-    Get<CheckBox>("handPads").Visibility = Get<Border>("gestures").Visibility = on ? Visibility.Visible : Visibility.Collapsed; bool pads = Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0";
-    Get<StackPanel>("gesturesPoint").Visibility = pads ? Visibility.Collapsed : Visibility.Visible; Text("gesturesPads").Visibility = pads ? Visibility.Visible : Visibility.Collapsed;
+    Get<CheckBox>("handPads").IsEnabled = on; if (hands == null) return; bool pads = on && Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0"; pointing.Visibility = pads ? Visibility.Collapsed : Visibility.Visible; pointingOff.Visibility = pads ? Visibility.Visible : Visibility.Collapsed;
   }
-  // ---- what the gestures of the bare hands do: one row of buttons for each, Tag is {key in n3ldp.ini, value, default}
-  readonly List<RadioButton> choices = new List<RadioButton>();
-  void Gestures() {
+  // ---- what the gestures of the bare hands do, in a window of its own. One row of buttons for each choice, Tag is {key in n3ldp.ini, value, default}
+  Window hands; UIElement pointing, pointingOff; readonly List<RadioButton> choices = new List<RadioButton>();
+  Window Gestures() {
     string[] palm = { "none", "Nothing", "menu", "SteamVR menu", "recenter", "Recentre", "screenshot", "Screenshot", "mute", "Mute mic" }, point = { "none", "Nothing", "click", "Click", "rightclick", "Right click" };
-    Heading("gesturesPalm", "Palm to your face, pinch with the index finger"); Gesture("gesturesPalm", "Right hand", "gestureRightPalm", "menu", 1, false, palm); Gesture("gesturesPalm", "Left hand", "gestureLeftPalm", "none", 1, true, palm);
-    Heading("gesturesPalm", "Palm to your face, pinch with the middle finger"); Gesture("gesturesPalm", "Right hand", "gestureRightPalmMiddle", "none", 2, false, palm); Gesture("gesturesPalm", "Left hand", "gestureLeftPalmMiddle", "none", 2, true, palm);
-    Heading("gesturesPoint", "Pointing at SteamVR's menu, either hand"); Gesture("gesturesPoint", "Index finger pinch", "gesturePinch", "click", 1, true, point); Gesture("gesturesPoint", "Middle finger pinch", "gesturePinchMiddle", "none", 2, true, point); Gesture("gesturesPoint", "Fist", "gestureFist", "none", 3, true, point);
+    var all = new StackPanel { Margin = new Thickness(24, 18, 24, 22) }; all.Children.Add(Words("Hand gestures", "Title", 0, 0)); ((TextBlock)all.Children[0]).Margin = new Thickness(2, 0, 0, 0); all.Children.Add(Words("Changes work at once, also while you play.", "Dim", 2, 14));
+    var up = new StackPanel(); up.Children.Add(Words("Palm to your face", "Head", 0, 0));
+    up.Children.Add(Beside("palm_index", "Index finger pinch", Choice("Right hand", "gestureRightPalm", "menu", palm), Choice("Left hand", "gestureLeftPalm", "none", palm)));
+    up.Children.Add(Beside("palm_middle", "Middle finger pinch", Choice("Right hand", "gestureRightPalmMiddle", "none", palm), Choice("Left hand", "gestureLeftPalmMiddle", "none", palm)));
+    up.Children.Add(Words("Gets in the way in a game? Set it to Nothing. VRChat uses the left palm and index finger for its own menu.", "Small", 10, 0)); all.Children.Add(Card(up, 0));
+    var three = new UniformGrid { Columns = 3, Margin = new Thickness(0, 6, 0, 0) }; three.Children.Add(Below("point_index", "Index finger pinch", Choice(null, "gesturePinch", "click", point))); three.Children.Add(Below("point_middle", "Middle finger pinch", Choice(null, "gesturePinchMiddle", "none", point))); three.Children.Add(Below("fist", "Fist", Choice(null, "gestureFist", "none", point)));
+    var down = new StackPanel(); down.Children.Add(Words("Pointing at SteamVR's menu, either hand", "Head", 0, 0)); down.Children.Add(pointing = three); down.Children.Add(pointingOff = Words("Your hands act as controllers: a pinch is the trigger, a fist is the grip.", "Dim", 6, 0)); all.Children.Add(Card(down, 12));
+    var g = new Window { Title = "Neo 3 Link - Hand gestures", Width = 820, SizeToContent = SizeToContent.Height, MaxHeight = SystemParameters.WorkArea.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = w.Background, Foreground = w.Foreground, FontFamily = w.FontFamily, FontSize = w.FontSize, UseLayoutRounding = true, Icon = w.Icon, Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = all } };
+    foreach (var k in w.Resources.Keys) g.Resources[k] = w.Resources[k]; TextOptions.SetTextFormattingMode(g, TextFormattingMode.Display); g.Closing += (o, e) => { if (!closed) { e.Cancel = true; g.Hide(); w.Activate(); } }; g.PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Escape) g.Close(); };
+    hands = g; bool old = filling; filling = true; foreach (var b in choices) { var t = (string[])b.Tag; b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1]; } filling = old; HandsOn(Pc.Get(Pc.Ini, "handTracking", "0") != "0"); return g;
   }
-  void Heading(string panel, string text) { Get<StackPanel>(panel).Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, 14, 0, 0) }); }
-  void Gesture(string panel, string label, string key, string def, int picture, bool left, string[] what) {
-    var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) }; row.Children.Add(Hand(picture, left)); row.Children.Add(new TextBlock { Text = label, Width = 140, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+  TextBlock Words(string text, string style, double top, double bottom) { return new TextBlock { Text = text, Style = (Style)w.Resources[style], Margin = new Thickness(0, top, 0, bottom) }; }
+  Border Card(UIElement child, double top) { return new Border { Style = (Style)w.Resources["Card"], Margin = new Thickness(0, top, 0, 0), Child = child }; }
+  static Image Hand(string name, double size) { // made by tools/gen_hands.cpp. The fingers that count are green
+    using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".png")) { var p = new System.Windows.Media.Imaging.PngBitmapDecoder(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0]; var i = new Image { Source = p, Width = size, Height = size }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); return i; }
+  }
+  UIElement Beside(string picture, string title, params UIElement[] rows) {
+    var d = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; var i = Hand(picture, 116); DockPanel.SetDock(i, Dock.Left); d.Children.Add(i); var s = new StackPanel { Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; s.Children.Add(new TextBlock { Text = title }); foreach (var r in rows) s.Children.Add(r); d.Children.Add(s); return d;
+  }
+  UIElement Below(string picture, string title, UIElement row) { var s = new StackPanel(); s.Children.Add(Hand(picture, 116)); s.Children.Add(new TextBlock { Text = title, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) }); ((FrameworkElement)row).HorizontalAlignment = HorizontalAlignment.Center; s.Children.Add(row); return s; }
+  UIElement Choice(string label, string key, string def, string[] what) {
+    var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) }; if (label != null) row.Children.Add(new TextBlock { Text = label, Width = 88, Foreground = C("#9DB4BA"), VerticalAlignment = VerticalAlignment.Center });
     for (int i = 0; i < what.Length; i += 2) {
-      string value = what[i]; var b = new RadioButton { Content = what[i + 1], GroupName = key, Tag = new[] { key, value, def }, Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-      System.Windows.Automation.AutomationProperties.SetAutomationId(b, key + "_" + value); System.Windows.Automation.AutomationProperties.SetName(b, label + ": " + what[i + 1]); b.Checked += (o, e) => { if (!filling) Pc.Set(Pc.Ini, key, value); }; row.Children.Add(b); choices.Add(b);
+      string value = what[i]; var b = new RadioButton { Content = what[i + 1], GroupName = key, Tag = new[] { key, value, def }, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, i + 2 < what.Length ? 6 : 0, 0), VerticalAlignment = VerticalAlignment.Center, Style = (Style)w.Resources[typeof(RadioButton)] };
+      System.Windows.Automation.AutomationProperties.SetAutomationId(b, key + "_" + value); System.Windows.Automation.AutomationProperties.SetName(b, (label ?? key) + ": " + what[i + 1]); b.Checked += (o, e) => { if (!filling) Pc.Set(Pc.Ini, key, value); }; row.Children.Add(b); choices.Add(b);
     }
-    Get<StackPanel>(panel).Children.Add(row);
+    return row;
   }
-  static UIElement Hand(int what, bool left) { // the right palm, or the left one mirrored. 1: index finger to the thumb, 2: middle finger, 3: fist. The fingers that count are green
-    var c = new Canvas { Width = 48, Height = 48 }; if (left) { c.RenderTransformOrigin = new Point(0.5, 0.5); c.RenderTransform = new ScaleTransform(-1, 1); }
-    Action<Brush, double, double[]> line = (b, thick, p) => { var l = new Polyline { Stroke = b, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round }; for (int i = 0; i < p.Length; i += 2) l.Points.Add(new Point(p[i], p[i + 1])); c.Children.Add(l); };
-    Brush skin = C("#9DB4BA"); var palm = new Rectangle { Width = 21, Height = 19, RadiusX = 6, RadiusY = 6, Fill = skin }; Canvas.SetLeft(palm, 11); Canvas.SetTop(palm, 26); c.Children.Add(palm);
-    if (what == 3) { for (int i = 0; i < 4; i++) line(Good, 4.6, new[] { 13.6 + 5.3 * i, 21, 13.6 + 5.3 * i, 30 }); line(C("#1A333C"), 7.4, new double[] { 31, 39, 24, 35.5 }); line(Good, 4.8, new double[] { 33, 38, 30, 38, 22, 35 }); return c; }
-    line(skin, 4.4, new[] { 13.4, 28, 10.5, 15 }); line(skin, 4.4, new[] { 18.6, 27, 17.5, 9 }); if (what == 1) line(skin, 4.4, new[] { 23.8, 27, 24.5, 7 }); else line(skin, 4.4, new[] { 29.5, 28, 33.5, 10 });
-    line(Good, 4.6, what == 1 ? new[] { 29.2, 28, 34, 17, 40, 19.5 } : new[] { 23.8, 27, 27.5, 17.5, 35, 21 }); line(Good, 4.8, what == 1 ? new[] { 29.5, 40, 38, 33, 41, 21.5 } : new[] { 29.5, 40, 36.5, 33.5, 36.5, 23 }); return c;
-  }
-  void Advanced(bool on) { Get<StackPanel>("more").Visibility = on ? Visibility.Visible : Visibility.Collapsed; }
+  void Ready(bool on) { foreach (var p in new[] { "Picture", "Tracking", "Advanced" }) Get<StackPanel>("page" + p).IsEnabled = on; Get<Border>("files").IsEnabled = on; }
   string vr = ""; // while SteamVR is being closed or restarted
   void Vr(string what, Action a) { if (vr != "") return; vr = what; Tray.Log(what); Show(s); var t = new Thread(() => { try { a(); } catch (Exception e) { Tray.Log(e.Message); } w.Dispatcher.BeginInvoke((Action)(() => { vr = ""; wake.Set(); })); }); t.IsBackground = true; t.Start(); }
   int asked, missed; bool taken; DateTime askedAt; // the refresh rate just chosen, until the headset has left DisplayPort mode
@@ -126,7 +134,7 @@ class Win {
   void Tool(string n) { if (Pc.SteamVRRuns) Process.Start(Pc.Tool(n)); else MessageBox.Show(w, "Start SteamVR first.", "Neo 3 Link", MessageBoxButton.OK, MessageBoxImage.Information); }
 
   void Fill() { // settings from the files, which may have been edited by hand or from inside VR
-    filling = true; bool there = File.Exists(Pc.Ini); Get<StackPanel>("settings").IsEnabled = there; Get<Slider>("photons").Value = Pc.Number("vsyncToPhotonsMs", 14); Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5); bool adv = Pc.Get(Pc.Own, "advanced", "0") == "1"; Get<CheckBox>("advanced").IsChecked = adv; Advanced(adv);
+    filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Number("vsyncToPhotonsMs", 14); Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
     foreach (var sl in small) { var t = (object[])sl.Tag; sl.Value = Pc.Number((string)t[0], (double)t[1]) * (double)t[2]; } bool bare = Pc.Get(Pc.Ini, "handTracking", "0") != "0"; Get<CheckBox>("handsOn").IsChecked = bare; HandsOn(bare); Get<CheckBox>("handPads").IsChecked = Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0";
     foreach (var b in choices) { var t = (string[])b.Tag; b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1]; }
     foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; filling = false;
@@ -155,7 +163,7 @@ class Win {
     bool on = s.VrRuns || vr != ""; Btn("play").Visibility = on ? Visibility.Collapsed : Visibility.Visible; Get<StackPanel>("running").Visibility = on ? Visibility.Visible : Visibility.Collapsed; Get<StackPanel>("running").IsEnabled = vr == "" && !busy;
     Dot("xrDot", s.Xr == "" ? Good : Wait); Btn("xr").Visibility = s.Xr == "" ? Visibility.Collapsed : Visibility.Visible; Text("xrText").Text = s.Xr == "" ? "SteamVR. That is right for this headset." : "Now set to " + s.Xr + ", so many games won't find this headset. Windows asks for permission to change it.";
     Btn("play").IsEnabled = ok && !s.VrRuns && !busy && !Changing; Btn("offPc").IsEnabled = s.Installed && !busy; Btn("offHmd").IsEnabled = Btn("hmdSelf").IsEnabled = !busy; Get<CheckBox>("auto").IsEnabled = s.Installed && !busy;
-    Get<StackPanel>("settings").IsEnabled = s.Installed && File.Exists(Pc.Ini); ShowRate();
+    Ready(s.Installed && File.Exists(Pc.Ini)); ShowRate();
   }
   void Step(string n, Brush dot, string text, string button, Action a, bool main = false) {
     Dot(n + "Dot", dot); Text(n + "Text").Text = text; var b = Btn(n + "Button"); b.Content = button; b.Background = main ? Good : Plain; b.Foreground = main ? Dark : Light; b.IsEnabled = !busy; if (n == "pc") pcDo = a; else hmdDo = a;
@@ -173,14 +181,20 @@ class Win {
   void InstallHmd() { Work("Installing on the headset", l => Pc.Script(@"headset\install.ps1", "", l)); }
 
   void Work(string title, Func<Action<string>, int> job) {
-    if (busy) return; busy = true; Show(s); var log = Text("log"); log.Text = title + "...\n"; log.Foreground = Light; Get<Border>("logBox").Visibility = Visibility.Visible;
+    if (busy) return; busy = true; Page("Home"); Show(s); var log = Text("log"); log.Text = title + "...\n"; log.Foreground = Light; Get<Border>("logBox").Visibility = Visibility.Visible;
     Action<string> line = t => w.Dispatcher.BeginInvoke((Action)(() => { log.Text += t + "\n"; Get<ScrollViewer>("logScroll").ScrollToEnd(); }));
-    var th = new Thread(() => { int r; try { r = job(line); } catch (Exception e) { line(e.Message); r = 1; } w.Dispatcher.BeginInvoke((Action)(() => { log.Text += r == 0 ? "Finished." : "It did NOT finish. See the message above."; log.Foreground = r == 0 ? Light : Wait; Get<ScrollViewer>("logScroll").ScrollToEnd(); busy = false; Fill(); Again(); })); }); th.IsBackground = true; th.SetApartmentState(ApartmentState.STA); th.Start();
+    var th = new Thread(() => { int r; try { r = job(line); } catch (Exception e) { line(e.Message); r = 1; } w.Dispatcher.BeginInvoke((Action)(() => { log.Text += r == 0 ? "Finished." : "It did NOT finish. See the message above."; log.Foreground = r == 0 ? Light : Wait; Get<ScrollViewer>("logScroll").ScrollToEnd(); busy = false; jobs++; Fill(); Again(); })); }); th.IsBackground = true; th.SetApartmentState(ApartmentState.STA); th.Start();
   }
 
   string noted = ""; void Note(State n) { string t = (n.Cable ? "cable in" : "cable out") + (n.Dp ? ", DisplayPort mode on" : ", DisplayPort mode off") + (n.Rate > 0 ? ", " + n.Rate + " Hz" : "") + (n.VrRuns ? ", SteamVR runs" : ""); if (t != noted) { noted = t; Tray.Log("window: " + t); } }
+  volatile int jobs; // finished installs, repairs and removals
   void Loop() { // looks every 2 seconds; asks the headset over USB only when something was plugged in or the window came to the front
-    while (!closed) { bool u = usb; if (u) usb = false; var n = State.Read(s, u && !busy); if (closed) return; Note(n); try { w.Dispatcher.Invoke((Action)(() => Show(n))); } catch (Exception) { return; } wake.WaitOne(2000); if (n.Usb == "unauthorized") usb = true; }
+    int seen = 0;
+    while (!closed) {
+      int j = jobs; bool after = j != seen, u = usb && !after; if (u) usb = false; var n = State.Read(s, u && !busy); if (closed) return; // after a job first what the PC knows, the headset over USB takes longer
+      if (j != jobs) { if (u) usb = true; continue; } // begun before the job ended: already out of date
+      seen = j; Note(n); try { w.Dispatcher.Invoke((Action)(() => Show(n))); } catch (Exception) { return; } if (after) continue; wake.WaitOne(2000); if (n.Usb == "unauthorized") usb = true;
+    }
   }
 
   [STAThread] static int Main(string[] a) {
@@ -204,9 +218,11 @@ class Win {
   }
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w);
 
-  public void Shot(string file) { // for the tests and the guide: the window as a picture, without showing it
-    var c = (FrameworkElement)w.Content; w.Content = null; var b = new Border { Background = w.Background, Child = c, Width = 784 }; System.Windows.Documents.TextElement.SetForeground(b, w.Foreground); System.Windows.Documents.TextElement.SetFontFamily(b, w.FontFamily); System.Windows.Documents.TextElement.SetFontSize(b, w.FontSize); b.Resources = w.Resources;
-    b.Measure(new Size(784, 2000)); b.Arrange(new Rect(b.DesiredSize)); b.UpdateLayout(); var r = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(b.ActualWidth * 1.5), (int)(b.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32); r.Render(b);
+  public void Page(string name) { Get<RadioButton>("nav" + name).IsChecked = true; }
+  public void Shot(string file) { Shot(w, 944, 625, file); } public void ShotGestures(string file) { Shot(Gestures(), 804, 0, file); }
+  static void Shot(Window w, double wide, double high, string file) { // for the tests and the guide: a window as a picture, without showing it
+    var c = (FrameworkElement)w.Content; w.Content = null; var b = new Border { Background = w.Background, Child = c, Width = wide }; if (high > 0) b.Height = high; System.Windows.Documents.TextElement.SetForeground(b, w.Foreground); System.Windows.Documents.TextElement.SetFontFamily(b, w.FontFamily); System.Windows.Documents.TextElement.SetFontSize(b, w.FontSize); b.Resources = w.Resources;
+    b.Measure(new Size(wide, 2000)); b.Arrange(new Rect(b.DesiredSize)); b.UpdateLayout(); var r = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(b.ActualWidth * 1.5), (int)(b.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32); r.Render(b);
     var p = new System.Windows.Media.Imaging.PngBitmapEncoder(); p.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(r)); using (var f = File.Create(file)) p.Save(f);
   }
 }

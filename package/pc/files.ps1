@@ -9,6 +9,8 @@ function Copy-DriverFiles([string]$Source, [string]$Target) {
   if ($keepIni) { # new settings are added, the values already set are kept
     $mine = @{}; foreach ($l in [IO.File]::ReadAllLines("$Target\n3ldp.ini")) { if ($l -match '^\s*([A-Za-z]\w*)\s*=\s*(.*?)\s*$') { $mine[$Matches[1]] = $Matches[2] } }
     if ($mine['minHapticMs'] -eq '50') { $mine.Remove('minHapticMs') } # an old default that was too short, not a choice
+    $old = [ordered]@{ controllerPitch = 24; controllerYaw = 1; controllerRoll = 4; controllerX = 0.007; controllerY = -0.02; controllerZ = -0.086 } # drew the controllers 3 cm too far forward. Values someone chose stay
+    if (-not ($old.Keys | Where-Object { -not $mine.ContainsKey($_) -or [double]$mine[$_] -ne $old[$_] })) { foreach ($k in @($old.Keys) + 'gameGrip') { $mine.Remove($k) } }
     $known = @{}; $out = foreach ($l in [IO.File]::ReadAllLines("$Source\n3ldp.ini")) { if ($l -match '^([A-Za-z]\w*)\s*=') { $k = $Matches[1]; $known[$k] = 1; if ($mine.ContainsKey($k)) { "$k = $($mine[$k])" } else { $l } } else { $l } }
     $rest = $mine.Keys | Where-Object { -not $known[$_] } | ForEach-Object { "$_ = $($mine[$_])" }
     [IO.File]::WriteAllLines("$Target\n3ldp.ini", [string[]](@($out) + @($rest)), (New-Object Text.UTF8Encoding $false))
