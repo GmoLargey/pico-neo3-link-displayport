@@ -155,7 +155,7 @@ class Win {
     s = n; bool ok = false; // --- this PC
     if (!s.SteamVR) Step("pc", Wait, "SteamVR was not found. Install it in Steam and start it once.", "Check again", Again);
     else if (!s.Installed) Step("pc", Off, "Puts the driver into SteamVR. Close SteamVR first.", "Install", InstallPc, true);
-    else if (!s.Current) Step("pc", Wait, "An older version of the driver is installed. Your settings are kept.", "Update", InstallPc, true);
+    else if (!s.Current) Step("pc", Wait, "Another version is installed. Your settings are kept when you update.", "Update", InstallPc, true);
     else if (s.PicoBack) Step("pc", Wait, "PICO Link has put its own driver back into SteamVR. Close PICO Link and SteamVR, then repair this.", "Repair", InstallPc, true);
     else { ok = true; Step("pc", Good, s.PicoLinkRuns ? "Installed. PICO Link is open: close it, or it can put its own driver back. You can also uninstall it." : s.PicoLink ? "Installed. PICO Link isn't needed on this PC, you can uninstall it. Start SteamVR from here." : "Installed. Start SteamVR from here.", "Install again", InstallPc); }
 
@@ -188,7 +188,7 @@ class Win {
       if (Environment.GetEnvironmentVariable("N3LDP_TARGET") == null) Process.Start("explorer.exe", "/select,\"" + f + "\""); // not in tests
     } catch (Exception e) { MessageBox.Show(w, e.Message, "Neo 3 Link", MessageBoxButton.OK, MessageBoxImage.Warning); }
   }
-  void InstallPc() { Work("Installing on this PC", l => { bool tray = Tray.Alive; Tray.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "' -PicoLink '" + Pc.PicoLink.Replace("'", "''") + "'", l); if (r == 0) { Pc.Keep(); l("This window is now on the desktop and in the Start menu: Neo 3 Link. You can delete the unpacked download."); if (Pc.AutoStart) Pc.AutoStart = true; } if (tray && Pc.AutoStart) Tray.Launch(); return r; }); }
+  void InstallPc() { Work("Installing on this PC", l => { bool tray = Tray.Alive; Tray.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "' -PicoLink '" + Pc.PicoLink.Replace("'", "''") + "'", l); if (r == 0) { Pc.Keep(); l("This window is now on the desktop and in the Start menu: Neo 3 Link. You can delete the unpacked download."); if (Pc.AutoStart) Pc.AutoStart = true; } Tray.Log("installed from the window, " + Pc.Version + ": " + r); if (tray && Pc.AutoStart) Tray.Launch(); return r; }); }
   void InstallHmd() { Work("Installing on the headset", l => Pc.Script(@"headset\install.ps1", "", l)); }
 
   void Work(string title, Func<Action<string>, int> job) {
