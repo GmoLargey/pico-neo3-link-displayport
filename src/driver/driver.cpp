@@ -213,7 +213,7 @@ struct Controller : vr::ITrackedDeviceServerDriver {
     setS(k, vr::Prop_RenderModelName, std::string("{n3ldp}/rendermodels/neo3_") + side[0]); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
     setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, true);
     const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
-    for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), "{n3ldp}/icons/" + side + "_" + st[n] + ".png");
+    for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), "{n3ldp}/icons/pad_" + side + "_" + st[n] + ".png"); // SteamVR keeps recoloured copies of an icon and never renews them: a changed icon needs a new name
     const char *btn[NB] = {"/input/system/click", "/input/application_menu/click", hand ? "/input/a/click" : "/input/x/click", hand ? "/input/b/click" : "/input/y/click",
                            "/input/joystick/click", "/input/trigger/click", "/input/grip/click", hand ? "/input/a/touch" : "/input/x/touch", hand ? "/input/b/touch" : "/input/y/touch",
                            "/input/joystick/touch", "/input/trigger/touch", "/input/grip/touch", "/input/thumbrest/touch"};

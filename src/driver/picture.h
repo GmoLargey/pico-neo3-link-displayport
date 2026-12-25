@@ -54,8 +54,19 @@ class Picture {
     HRESULT r = newContext_(d, flags, c); if (SUCCEEDED(r) && c && *c) get().watch(*c); return r;
   }
   static void STDMETHODCALLTYPE onSetTargets(Ctx *c, UINT n, ID3D11RenderTargetView *const *v, ID3D11DepthStencilView *d) {
-    if (!(n && v && v[0]) && !get().broken_) get().pass(c); // it lets go of whatever it drew on
-    setTargets_(c, n, v, d);
+    ID3D11RenderTargetView *to = n && v ? v[0] : nullptr; Picture &p = get(); if (!p.broken_) p.leaves(c, to); setTargets_(c, n, v, d); if (!p.broken_ && to) p.arrives(c, to);
+  }
+  // The compositor draws the left eye, does other things, then draws the right eye. What follows differs: nothing, or the right eye's picture for a mirror window
+  // or a recorder. So the pass runs as soon as both eyes are on the panel; waiting for "nothing" left the picture unsharpened with such a window open.
+  Ctx *on_ = nullptr; ID3D11RenderTargetView *panel_ = nullptr; ID3D11Resource *drawnOn_ = nullptr; D3D11_VIEWPORT eyeAt_{}; int drawn_ = 0; // drawn_: 1 the upper eye, 2 the lower one
+  bool isPanel(const D3D11_TEXTURE2D_DESC &k) const { return window_ ? k.BindFlags == D3D11_BIND_RENDER_TARGET : k.Width == 1920 && k.Height == 3664; }
+  void arrives(Ctx *c, ID3D11RenderTargetView *v) {
+    Ref<ID3D11Resource> r; v->GetResource(&r); Ref<ID3D11Texture2D> t; if (!r || FAILED(r->QueryInterface(&t))) return; D3D11_TEXTURE2D_DESC k; t->GetDesc(&k); if (!isPanel(k)) return;
+    if (drawnOn_ != r.p) drawnOn_ = r.p, drawn_ = 0; on_ = c; panel_ = v; D3D11_VIEWPORT port[16]; UINT n = 16; c->RSGetViewports(&n, port); eyeAt_ = n ? port[0] : D3D11_VIEWPORT{}; // set before the panel is, and changed again before it is let go
+  }
+  void leaves(Ctx *c, ID3D11RenderTargetView *to) {
+    if (!panel_ || c != on_) { if (!to) pass(c); return; } if (to == panel_) return;
+    const float h = eyeAt_.Height; drawn_ |= h <= 0 ? 3 : eyeAt_.TopLeftY >= h * .5f ? 2 : 1; panel_ = nullptr; if (drawn_ == 3 || !to) drawn_ = 0, pass(c);
   }
   // The panel's surface may be typeless or shown through an sRGB view. The pass works on the numbers as they go to the panel, so it uses plain views of the same kind.
   static DXGI_FORMAT plain(DXGI_FORMAT f) {
@@ -97,13 +108,13 @@ class Picture {
     Ref<ID3D11RenderTargetView> target; Ref<ID3D11DepthStencilView> depthView; c->OMGetRenderTargets(1, &target, &depthView); if (!target) return;
     Ref<ID3D11Resource> r; target->GetResource(&r); Ref<ID3D11Texture2D> t; if (!r || FAILED(r->QueryInterface(&t))) return;
     D3D11_TEXTURE2D_DESC k; t->GetDesc(&k); D3D11_RENDER_TARGET_VIEW_DESC vd; target->GetDesc(&vd);
-    if (window_ ? k.BindFlags != D3D11_BIND_RENDER_TARGET : k.Width != 1920 || k.Height != 3664) return; // not the panel
+    if (!isPanel(k)) return;
     UINT mip = 0, slice = 0; if (vd.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D) mip = vd.Texture2D.MipSlice; else if (vd.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY) mip = vd.Texture2DArray.MipSlice, slice = vd.Texture2DArray.FirstArraySlice;
     if (!told_) say("the panel's surface: %ux%u, format %d seen as %d, view %d, %u parts, %u sizes, %u samples, use %d, bind 0x%x, misc 0x%x", k.Width, k.Height, k.Format, vd.Format, vd.ViewDimension, k.ArraySize, k.MipLevels, k.SampleDesc.Count, k.Usage, k.BindFlags, k.MiscFlags);
     if (k.SampleDesc.Count != 1 || mip || plain(k.Format) == DXGI_FORMAT_UNKNOWN) { fail("unknown kind of surface"); return; }
     const UINT part = D3D11CalcSubresource(mip, slice, k.MipLevels);
     D3D11_VIEWPORT port[16]; UINT ports = 16; c->RSGetViewports(&ports, port);
-    std::lock_guard l(lock_); PictureValues v = now_; v.width = (int)k.Width; v.eye = (int)(ports && port[0].Height > 0 ? port[0].Height : k.Height / 2);
+    std::lock_guard l(lock_); PictureValues v = now_; v.width = (int)k.Width; v.eye = (int)(eyeAt_.Height > 0 && eyeAt_.Height * 2 <= k.Height ? eyeAt_.Height : k.Height / 2);
     Ref<ID3D11Device> d; c->GetDevice(&d); if (!prepare(d.p, k, v)) return;
     ID3D11RenderTargetView *one = target.p;
     if (vd.Format != plain(k.Format)) { // several surfaces take turns, each keeps its own picture, so ask again when it is another one

@@ -10,6 +10,15 @@ static class Test {
       for (int i = 0; i < l.Count; i++) { var w = new Win(); w.Show(l[i]); w.Shot(Path.Combine(a[1], "win" + i + ".png")); }
       foreach (var p in new[] { "Home", "Picture", "Tracking", "System", "Advanced" }) { var w = new Win(); var n = good(); n.Cable = n.Dp = true; n.PicoLink = false; w.Show(n); w.Page(p); w.Shot(Path.Combine(a[1], "page" + p + ".png")); } new Win().ShotGestures(Path.Combine(a[1], "gestures.png")); return 0;
     }
+    if (a[0] == "--test-update") { // which release counts as newer
+      var o = new List<string>(); Action<bool, string> check = (ok, t) => o.Add((ok ? "ok    " : "WRONG ") + t); Func<string[], string> of = l => { var b = new System.Text.StringBuilder("["); foreach (var x in l) b.Append(b.Length > 1 ? "," : "").Append("{\"tag_name\":\"" + x.TrimStart('!') + "\",\"draft\":" + (x[0] == '!' ? "true" : "false") + "}"); return Update.Newest(b + "]"); };
+      check(of(new[] { "v1.0.0-beta.9", "v1.0.0-beta.10", "v1.0.0-beta.08" }) == "v1.0.0-beta.10", "beta 10 is newer than beta 9"); check(of(new[] { "linux-preview9", "v1.0.0-beta.3", "!v2.0.0" }) == "v1.0.0-beta.3", "Linux previews and drafts do not count"); check(of(new[] { "linux-preview2" }) == "" && of(new string[0]) == "", "none at all");
+      check(Update.Newer("v1.0.0", "1.0.0-beta.99") && Update.Newer("v1.0.1-beta.1", "1.0.0") && Update.Newer("v1.1.0-beta.1", "1.0.9"), "finished versions come after their betas"); check(!Update.Newer("v" + Pc.Version, Pc.Version) && !Update.Newer("v1.0.0-beta.011", "1.0.0-beta.11") && !Update.Newer("", Pc.Version) && !Update.Newer("v1.0.0-beta.12&x=1", Pc.Version), "the same one, nothing and odd names are not newer");
+      check(Update.Say("v1.0.0-beta.08") == "Beta 8" && Update.Say("v1.2.0") == "Version 1.2.0", "names for people"); bool bad = false; try { Update.Newest("{\"message\":\"limit\"}"); } catch (FormatException) { bad = true; } check(bad, "an answer that is no list counts as none"); File.WriteAllLines(a[1], o); return 0;
+    }
+    if (a[0] == "--test-news") { // the helper by itself: a new version, told once. Seconds after the start in a[2]
+      Tray.First = 1500; Tray.Cable = () => false; bool vr = a.Length > 2 && a[2] == "vr"; Tray.Busy = () => vr; var end = new Timer { Interval = 5000 }; end.Tick += (x, y) => { end.Stop(); Application.ExitThread(); }; end.Start(); Tray.Main_(); return 0;
+    }
     if (a[0] == "--test-tray") { // plays DisplayPort sessions against the helper: [second, cable, display, SteamVR]
       var o = new List<string>(); var t0 = DateTime.UtcNow; Func<double> at = () => (DateTime.UtcNow - t0).TotalSeconds; bool vr = false; int starts = 0;
       Tray.Cable = () => at() > 1 && at() < 26; Tray.Display = () => (at() > 5 && at() < 17) || (at() > 20 && at() < 21.2) || at() > 23.5; Tray.Busy = () => vr; Tray.StartSteamVR = () => { starts++; o.Add("start at " + at().ToString("0.0")); vr = true; var c = new Timer { Interval = 4000 }; c.Tick += (x, y) => { c.Stop(); vr = false; }; c.Start(); };

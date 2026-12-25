@@ -38,14 +38,14 @@ seg = lambda p, a, b: (lambda t: math.hypot(p[0] - a[0] - (b[0] - a[0]) * t, p[1
 def box(p, x, y, r): a, b = abs(p[0]) - x + r, abs(p[1]) - y + r; return math.hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0) - r
 def headset(p): # from the front, everything in units of 32
     x, y = p[0], p[1] - 2.5; d = max(box((x, y), 12.5, 7.5, 4.5), 3.2 - math.hypot(x, y - 8.5)); strap = abs(math.hypot(x / 1.13, y + 1) - 11.2) - 1.2; lens = math.hypot(abs(x) - 5.6, y + .3) - 2.9; return max(min(d, max(strap, y + 6.5)), -lens)
-def pad(p): # the ring above the handle
+def pad(p): # the ring above the handle; as it is here, the handle leaning to the lower right, it is the LEFT one, as on PICO's own icons
     x, y = p; ring_ = abs(math.hypot(x, y + 5.5) - 8) - 1.5; return min(ring_, seg((x, y), (.5, 4.5), (4.2, 12)) - 3.1, math.hypot(x, y - 3) - 3.6)
 OK, OFF, FIND, BAD, WARN = (53, 201, 165), (112, 120, 132), (86, 160, 235), (235, 84, 84), (245, 170, 60)
 STATES = dict(off=(OFF, None), searching=(FIND, None), searching_alert=(FIND, 'alert'), ready=(OK, None), ready_alert=(OK, 'alert'), error=(BAD, 'alert'), standby=((62, 118, 106), None), ready_low=(OK, 'low'))
 def icon(shape, state, size, flip):
     c, badge = STATES[state]; n = 4; px = bytearray()
     def at(x, y):
-        X, Y = (x / size - .5) * 32, (y / size - .5) * 32; bx, by = X - 9.5, Y - 9.5
+        X, Y = (x / size - .5) * 32, (y / size - .5) * 32; bx, by = X - (-9.5 if shape is pad and not flip else 9.5), Y - 9.5 # on the side the handle leaves free
         if badge:
             if badge == 'alert':
                 if math.hypot(bx, by) < 6: return (255, 255, 255) if seg((bx, by), (0, -3), (0, .6)) < .95 or math.hypot(bx, by - 3.1) < 1.05 else BAD
@@ -59,9 +59,10 @@ def icon(shape, state, size, flip):
         for x in range(size): v = [q for q in (at(x + (i + .5) / n, y + (j + .5) / n) for i in range(n) for j in range(n)) if q]; px += bytes([round(sum(q[i] for q in v) / len(v)) for i in range(3)] + [round(255 * len(v) / n / n)]) if v else bytes(4)
     return png(size, size, px, 4)
 if __name__ == '__main__':
-    for name, shape, flip in (('hmd', headset, False), ('right', pad, False), ('left', pad, True)):
+    for name, shape, flip in (('hmd', headset, False), ('pad_left', pad, False), ('pad_right', pad, True)):
         for s in STATES:
             for size, end in ((32, ''), (64, '_2x')): open(RES + 'icons/%s_%s%s.png' % (name, s, end), 'wb').write(icon(shape, s, size, flip))
+    if 'status' in sys.argv: sys.exit() # only these
     P = parts()
     for s, name in (('r', 'right'), ('l', 'left')): open(RES + 'icons/controller_%s.png' % name, 'wb').write(picture(P, s))
     f = RES + 'input/n3ldp_controller_profile.json'; j = json.load(open(f)); at = lambda p: [round(v) for v in place(p)[:2]] # SteamVR counts on the right one and mirrors for the left

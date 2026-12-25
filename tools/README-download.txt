@@ -37,9 +37,17 @@ IMPORTANT
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
 
+NEW IN BETA 12
+  - New mirror window: a steady picture of your game for the monitor, videos and OBS. It can keep the horizon
+    straight, record wide, square or tall with game and microphone sound, take photos and show the frame time.
+    Open it on the "Picture" page. Examples are in the guide.
+  - The headset picture no longer gets blurry while a program shows the right eye.
+  - "Neo 3 Link" tells you when a new version is out.
+  - Left and right controller icons in SteamVR are the right way round.
+  - The installer no longer stops at its last step when a file is still in use.
+
 NEW IN BETA 11
   - The picture in the headset is steady again. In beta 9 and 10 it trembled slightly while your head was still.
-  - Game windows and recordings on the PC shake as in beta 8 again.
 
 NEW IN BETA 10
   - Move the "Hidden area" slider in SteamVR's settings and a green ring shows the size in the headset.
@@ -48,6 +56,8 @@ NEW IN BETA 9
   - Half the picture no longer goes black when SteamVR starts with "Hidden area" switched on.
 
 UPDATE FROM AN EARLIER BETA
+  "Neo 3 Link" tells you when a new version is out. You can also press "Check for updates" at the bottom left.
+  Download the new zip and unpack it.
   Close SteamVR and the mirror window, start the new "Neo 3 Link" and press Update for the PC.
   From beta 5 or older, press Update for the headset too.
   Your settings are kept.

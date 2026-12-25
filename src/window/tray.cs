@@ -21,14 +21,26 @@ class Tray : NativeWindow {
     CreateHandle(new CreateParams { Caption = "n3ldp tray" }); // an ordinary hidden window: only those hear about device changes
     var menu = new ContextMenu(); MenuItem open = new MenuItem("Open Neo 3 Link", (o, e) => Open()) { DefaultItem = true }; menu.MenuItems.Add(open);
     menu.MenuItems.Add("Start SteamVR now", (o, e) => { if (!Busy()) StartSteamVR(); }); menu.MenuItems.Add("-");
+    menu.MenuItems.Add("Check for updates", (o, e) => News(true)); menu.MenuItems.Add("-");
     menu.MenuItems.Add("Stop starting SteamVR by itself", (o, e) => { Pc.AutoStart = false; Application.ExitThread(); });
     icon.Icon = Art.Icon(); icon.Text = "Neo 3 Link: waiting for DisplayPort mode"; icon.ContextMenu = menu; icon.DoubleClick += (o, e) => Open(); icon.Visible = true;
+    icon.BalloonTipClicked += (o, e) => { if (Update.Known != "") Update.Page(); }; daily.Interval = First; daily.Tick += (o, e) => { daily.Interval = 3600000; if (Update.Auto && Update.Due(24) && !Busy()) News(false); }; daily.Start();
     timer.Tick += (o, e) => Look(); Log("helper started"); Look();
+    SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+  }
+  readonly Timer daily = new Timer(); public static int First = 60000; // a minute after the start, then a look every hour whether a day has gone by; never while SteamVR runs
+  void News(bool asked) { // one message for each new version; asked for by hand there is always an answer
+    Update.Ask(ok => PostMessageW(Handle, 0x8001, (IntPtr)(asked ? 1 : 0), (IntPtr)(ok ? 1 : 0)));
+  }
+  void Tell(bool asked, bool ok) {
+    string t = Update.Known; if (t != "" && (asked || Update.Auto && !Update.WasTold(t) && !Busy())) { Update.Told(t); Log("told about " + t); icon.ShowBalloonTip(10000, "Neo 3 Link: " + Update.Say(t).ToLowerInvariant() + " is out", "Click here to get it.", ToolTipIcon.Info); }
+    else if (asked) icon.ShowBalloonTip(5000, "Neo 3 Link", ok ? "You have the newest version." : "GitHub can't be reached. Try again later.", ToolTipIcon.None);
     SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
   }
   static void Open() { Process.Start(new ProcessStartInfo(Pc.Exe) { UseShellExecute = false }); }
   protected override void WndProc(ref Message m) {
     if (m.Msg == 0x219) { timer.Stop(); timer.Interval = 400; timer.Start(); } // WM_DEVICECHANGE, usually several in a row
+    else if (m.Msg == 0x8001) Tell(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero);
     else if (m.Msg == Quit && Quit != 0) Application.ExitThread();
     base.WndProc(ref m);
   }

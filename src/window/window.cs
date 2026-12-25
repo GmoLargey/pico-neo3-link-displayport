@@ -1,6 +1,6 @@
 // The window: installs both parts, shows what is connected and holds the common settings. The work is done by pc\*.ps1 and headset\install.ps1.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Reflection; using System.Text.RegularExpressions; using System.Threading; using System.Windows; using System.Windows.Controls; using System.Windows.Controls.Primitives; using System.Windows.Media; using System.Windows.Shapes; using System.Windows.Threading;
-[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.11")] [assembly: AssemblyInformationalVersion(Pc.Version)]
+[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.12")] [assembly: AssemblyInformationalVersion(Pc.Version)]
 
 class State { // read in the background, shown by Show()
   public bool SteamVR, PicoLink /* installed */, PicoLinkRuns, Installed, Current, PicoBack, Cable, Dp, VrRuns; public string Adb, Usb = "" /* "", many, unauthorized, offline, device */, App = "", AppSeen = ""; public bool AutoDp, NotNeo; public int Rate /* of the headset's display, 0 unknown */; public string Xr = "" /* what is set as OpenXR runtime instead of SteamVR */;
@@ -38,6 +38,8 @@ class Win {
     Btn("xr").Click += (o, e) => { var t = new Thread(() => { try { Pc.XrSteamVR(); } catch (System.ComponentModel.Win32Exception) { /* permission refused */ } Tray.Log("OpenXR runtime: " + (Pc.XrOther() == "" ? "SteamVR" : Pc.XrOther())); wake.Set(); }); t.IsBackground = true; t.Start(); };
     Btn("reset").Click += (o, e) => { if (!Ask("Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini.")) return; Pc.Reset(); Fill(); Tray.Log("settings reset"); Show(s); };
     Btn("hidden").Click += (o, e) => Process.Start(Pc.Tool("n3ldp_hidden.exe")); Btn("mirror").Click += (o, e) => Tool("n3ldp_mirror.exe"); Btn("ini").Click += (o, e) => Process.Start("notepad.exe", "\"" + Pc.Ini + "\"");
+    Btn("update").Click += (o, e) => { if (Update.Known != "") Update.Page(); else LookForUpdate(true); }; Btn("newsGet").Click += (o, e) => Update.Page(); Btn("newsLater").Click += (o, e) => { later = true; ShowUpdate(""); };
+    Switched(Get<CheckBox>("updates"), on => { Update.Auto = on; ShowUpdate(""); if (on) LookForUpdate(false); }); ShowUpdate("");
     foreach (var n in new[] { "kofi", "sponsor" }) { var link = Btn(n); link.Click += (o, e) => Process.Start((string)link.ToolTip); }
     Btn("guide").Click += (o, e) => Process.Start(Pc.Guide + "#readme"); Btn("help").Click += (o, e) => Process.Start(Pc.Guide + "/issues");
     Btn("offPc").Click += (o, e) => { if (Ask("Take the driver out of SteamVR" + (Pc.HasPicoLink ? " and put PICO Link's driver back" : "") + "?\n\nYour settings and the driver's files stay in " + Pc.Target + ". You can delete that folder afterwards.")) Work("Removing from this PC", l => { Tray.Stop(); int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l); if (r == 0) Pc.Forget(); return r; }); };
@@ -128,6 +130,15 @@ class Win {
       : missed != 0 ? "The headset stayed at " + s.Rate + " Hz. Choose " + missed + " Hz again." : Changing ? "Changing to " + asked + " Hz..."
       : asked != 0 ? "Set to " + asked + " Hz. Start DisplayPort mode in the headset again, then SteamVR." : "After a change the headset goes back to standalone. Start DisplayPort mode again, then SteamVR.";
   }
+  bool later, asking; // the bar was put away; a question to GitHub is under way
+  void ShowUpdate(string answer) { // the line under the version, and the bar on top when there is something newer
+    string t = Update.Known; var b = Btn("update"); b.Content = t != "" ? Update.Say(t) + " is out" : answer != "" ? answer : "Check for updates"; b.Foreground = t != "" ? Good : C("#9DB4BA"); b.IsEnabled = !asking;
+    Text("newsText").Text = t == "" ? "" : Update.Say(t) + " is out. You have " + Update.Say(Pc.Version).ToLowerInvariant() + "."; Get<Border>("news").Visibility = t != "" && !later && Update.Auto ? Visibility.Visible : Visibility.Collapsed;
+  }
+  void LookForUpdate(bool asked) { // by hand it always asks and says what came out; by itself at most once an hour, and quietly
+    if (asking || !asked && (!Update.Auto || !Update.Due(1))) return; asking = true; if (asked) later = false; ShowUpdate(asked ? "Checking..." : "");
+    Update.Ask(ok => w.Dispatcher.BeginInvoke((Action)(() => { asking = false; ShowUpdate(!asked ? "" : ok ? "You have the newest version" : "GitHub can't be reached. Try again"); if (asked && Update.Known != "") Get<Border>("news").Visibility = Visibility.Visible; })));
+  }
   static string Num(double v) { return v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture); }
   IntPtr Hook(IntPtr h, int m, IntPtr a, IntPtr b, ref bool done) { if (m == 0x219) { usb = true; wake.Set(); } return IntPtr.Zero; }
   bool Ask(string q) { return MessageBox.Show(w, q, "Neo 3 Link", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK; }
@@ -137,7 +148,7 @@ class Win {
     filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Number("vsyncToPhotonsMs", 14); Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
     foreach (var sl in small) { var t = (object[])sl.Tag; sl.Value = Pc.Number((string)t[0], (double)t[1]) * (double)t[2]; } bool bare = Pc.Get(Pc.Ini, "handTracking", "0") != "0"; Get<CheckBox>("handsOn").IsChecked = bare; HandsOn(bare); Get<CheckBox>("handPads").IsChecked = Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0";
     foreach (var b in choices) { var t = (string[])b.Tag; b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1]; }
-    foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; filling = false;
+    foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; Get<CheckBox>("updates").IsChecked = Update.Auto; filling = false;
   }
 
   public void Show(State n) {
@@ -199,7 +210,7 @@ class Win {
 
   [STAThread] static int Main(string[] a) {
     if (a.Length > 0 && a[0] == "--tray") { Tray.Main_(); return 0; }
-    if (a.Length > 0 && a[0] == "--install") { Others(true); Tray.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", x => Tray.Log(x)); if (r == 0) Pc.Keep(); Tray.Log("install: " + r); return r; } // without the window
+    if (a.Length > 0 && a[0] == "--install") { bool tray = Tray.Alive; Others(true); Tray.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", x => Tray.Log(x)); try { if (r == 0) Pc.Keep(); } catch (Exception e) { Tray.Log(e.Message); r = 1; } Tray.Log("install: " + r); if (tray && Pc.AutoStart) Tray.Launch(); return r; } // without the window
     if (a.Length > 0 && a[0] == "--exit-steamvr") { Pc.StopSteamVR(); return Pc.SteamVRRuns ? 1 : 0; } if (a.Length > 0 && a[0] == "--restart-steamvr") { Pc.RestartSteamVR(); return Pc.SteamVRRuns ? 0 : 1; }
     if (a.Length > 1 && a[0] == "--rate") { int hz; return int.TryParse(a[1], out hz) && Headset.SetRate(hz) ? 0 : 1; }
     if (a.Length > 1 && a[0] == "--seen") { File.WriteAllText(a[1], Headset.Seen()); return 0; }
@@ -207,7 +218,7 @@ class Win {
     bool first; using (var m = new Mutex(true, "n3ldp-window", out first)) {
       if (!first) { if (Others(false)) return 0; try { if (!m.WaitOne(5000)) return 1; } catch (AbandonedMutexException) { } } // a newer download takes over from an older window
       if (Pc.Installed && Pc.AutoStart) Tray.Launch(); // switched on but not running, for example after an installation from the command line
-      var win = new Win(); win.Show(new State { SteamVR = true, PicoLink = Pc.HasPicoLink, Installed = Pc.Installed, Current = true, AppSeen = Pc.Get(Pc.Own, "headsetApp", "") }); var t = new Thread(win.Loop); t.IsBackground = true; t.Start(); new Application().Run(win.w); m.ReleaseMutex(); return 0;
+      var win = new Win(); win.Show(new State { SteamVR = true, PicoLink = Pc.HasPicoLink, Installed = Pc.Installed, Current = true, AppSeen = Pc.Get(Pc.Own, "headsetApp", "") }); var t = new Thread(win.Loop); t.IsBackground = true; t.Start(); win.LookForUpdate(false); new Application().Run(win.w); m.ReleaseMutex(); return 0;
     }
   }
   static bool Others(bool close) { // this same program open already? Then show that. Other copies are closed, as their files may have to be replaced.
