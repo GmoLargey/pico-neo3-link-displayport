@@ -229,10 +229,10 @@ struct HeadPredictor {
   static double reach(double sec) { return std::clamp(sec, kFirst * 0.005, (kFirst + kRows - 1.001) * 0.005); }
 };
 
-// Games ask SteamVR for the head 45 to 85 ms ahead, the headset's picture is corrected again about 20 ms before it is shown. SteamVR covers the time after
-// HeadPredictor's pose with the speed that comes with it, and that speed's noise is what trembles in game windows and recordings (a tester's: 3 to 8 arcmin).
-// So small changes of the speed are smoothed; the larger one is, the more of it passes, over kTurn or kMove all of it. Tuned with src/tests/head_far.cpp: 65 ms
-// ahead about half the tremble at rest, a fifth to a third less in slow turning; the same picture in the headset, quick turns unchanged.
+// Only with calmRecordings = 1. Games ask SteamVR for the head 45 to 85 ms ahead, and their windows and recordings show that picture uncorrected. SteamVR covers
+// the time after HeadPredictor's pose with the speed that comes with it, whose noise trembles there, so small changes of the speed are smoothed (src/tests/head_far.cpp).
+// NOT for the headset: its last correction asks for a moment BEFORE that pose. Going back with the predictor's own speed takes the predictor's noise out again,
+// going back with a smoothed one does not: 14 ms ahead a still head jumped by 1.22 arcmin a frame instead of 0.29 (beta 9 and 10, src/tests/head_jumps.cpp).
 struct CalmSpeed {
   static constexpr double kTime = 0.1, kTurn = 0.3, kMove = 0.15; V3 w, v; double t = -1;
   void push(double now, Pose &s) {

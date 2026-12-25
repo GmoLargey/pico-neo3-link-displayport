@@ -45,14 +45,14 @@ constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
 
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
-  bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask;
+  bool tune, predictor, ctrlPredictor, calmRecordings; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask;
   V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, buzzFix, sound, pads, picture, hands, handPads; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
     s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0;
     for (int h = 0; h < 2; h++) for (int f = 0; f < 2; f++) s.palm[h][f] = gesture(c, f ? h ? "gestureRightPalmMiddle" : "gestureLeftPalmMiddle" : h ? "gestureRightPalm" : "gestureLeftPalm", h && !f ? "menu" : "none", {"none", "menu", "recenter", "screenshot", "mute"});
     const char *point[] = {"gesturePinch", "gesturePinchMiddle", "gestureFist"}; for (int f = 0; f < 3; f++) s.point[f] = gesture(c, point[f], f ? "none" : "click", {"none", "click", "rightclick"});
-    s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000;
+    s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000; s.calmRecordings = c.num("calmRecordings", 0) != 0;
     s.tune = c.num("tuneWithControllers", 0) != 0; s.vsyncToPhotons = c.num("vsyncToPhotonsMs", 11) / 1000; s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
     s.headPrediction = c.num("headPrediction", 1); s.ctrlPrediction = c.num("controllerPrediction", 1); s.stickDeadzone = c.num("stickDeadzone", 0.04);
     s.ipd = c.num("ipdMm", 0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 4.0); s.frequency = c.num("displayFrequency", 90);
@@ -499,7 +499,7 @@ private:
     Settings s = cfg(); q.v = velocityAtHead(q, s.sensor); { std::lock_guard l(headLock_); heads_[headNo_++ & 63] = {t, q}; }
     predictor_.push(t, q.w, q.v); double ahead = 0;
     if (s.predictor && s.headPrediction > 0 && len(q.v) < 10 && len(q.w) < 35) { // up to about the middle between what the compositor (20 ms) and a game (30 ms) ask for
-      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead); calm_.push(t, q);
+      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead); if (s.calmRecordings) calm_.push(t, q);
     }
     vr::DriverPose_t p = makePose(q, t - s.poseLatency - now, s.headPrediction, 10, 35); p.poseTimeOffset += ahead; hmd.submit(p); headAt_ = now;
   }
