@@ -31,23 +31,26 @@ IMPORTANT
   - You can uninstall PICO Link from the PC. If you keep it, leave it closed:
     opening it can put its own driver back.
     The window then shows "Repair".
-  - 72 or 90 Hz: choose it in the window under "Advanced configuration", with the DisplayPort cable plugged in and
+  - 72 or 90 Hz: choose it in the window on the "Advanced" page, with the DisplayPort cable plugged in and
     SteamVR closed. The headset goes back to its own menus: start DisplayPort mode again, then SteamVR.
 
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
 
 UPDATE FROM AN EARLIER BETA
-  Close SteamVR and the mirror window, start the new "Neo 3 Link" and press Update in both places.
+  Close SteamVR and the mirror window, start the new "Neo 3 Link" and press Update for the PC.
+  From beta 5 or older, press Update for the headset too.
   Your settings are kept.
 
 REMOVE
-  Open "Neo 3 Link" and choose "Remove from PC" and "Remove from headset" at the bottom.
+  Open "Neo 3 Link", go to the "System" page and choose "From this PC" and "From the headset".
 
 PREFER TO INSTALL WITHOUT THE WINDOW?
   The folder "files" has the same steps as separate files to double-click.
 
 Full guide and help with problems:
   https://github.com/GmoLargey/pico-neo3-link-displayport
+
+Support my work: https://ko-fi.com/virtuallyreal or https://github.com/sponsors/GmoLargey
 
 Using this is at your own risk. Not made or supported by PICO or Valve.
