@@ -70,6 +70,14 @@ static const float kHandFist[31][7] = {
   {-0.003263f, -0.034685f, 0.139926f, -0.019690f, 0.100741f, -0.957331f, -0.270149f},
 };
 
+inline vr::VRBoneTransform_t bone(int right, int i, float *v, float w, float x, float y, float z) {
+  if (!right && i > 0) { // mirror; finger bones also use point-inverted local axes on the left hand
+    if (i == 1 || i >= 26) { v[0] = -v[0]; y = -y; z = -z; }
+    else if (i == 2 || (i >= 6 && (i - 6) % 5 == 0)) { v[0] = -v[0]; float qw = w, qx = x, qy = y; w = -qx; x = qw; y = -z; z = qy; }
+    else { v[0] = -v[0]; v[1] = -v[1]; v[2] = -v[2]; }
+  }
+  return {{v[0], v[1], v[2], 1.f}, w, x, y, z};
+}
 // curl: thumb..little finger, 0 open to 1 fist. limit scales it for the pose around a held controller.
 inline void handPose(int right, const float curl[5], float limit, vr::VRBoneTransform_t out[31]) {
   for (int i = 0; i < 31; i++) {
@@ -78,12 +86,7 @@ inline void handPose(int right, const float curl[5], float limit, vr::VRBoneTran
     for (int k = 0; k < 3; k++) v[k] = a[k] + (b[k] - a[k]) * t;
     for (int k = 3; k < 7; k++) { v[k] = a[k] * (1 - t) + b[k] * s; n += v[k] * v[k]; }
     n = 1 / std::sqrt(n); float w = v[3] * n, x = v[4] * n, y = v[5] * n, z = v[6] * n;
-    if (!right && i > 0) { // mirror; finger bones also use point-inverted local axes on the left hand
-      if (i == 1 || i >= 26) { v[0] = -v[0]; y = -y; z = -z; }
-      else if (i == 2 || (i >= 6 && (i - 6) % 5 == 0)) { v[0] = -v[0]; float qw = w, qx = x, qy = y; w = -qx; x = qw; y = -z; z = qy; }
-      else { v[0] = -v[0]; v[1] = -v[1]; v[2] = -v[2]; }
-    }
-    out[i] = {{v[0], v[1], v[2], 1.f}, w, x, y, z};
+    out[i] = bone(right, i, v, w, x, y, z);
   }
 }
 } // namespace n3l

@@ -8,7 +8,7 @@
 #include "core.h"
 #include "rate.h"
 #include "openvr_min.h"
-#include "hand_poses.h"
+#include "thumb_poses.h"
 #include "hands.h"
 #include "page.h"
 #ifdef _WIN32
@@ -45,8 +45,8 @@ constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
 
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
-  bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, hapticGap, hapticGain, mask;
-  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, sound, pads, picture, hands, handPads; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
+  bool tune, predictor, ctrlPredictor; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask;
+  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, buzzFix, sound, pads, picture, hands, handPads; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
     s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0;
@@ -56,11 +56,11 @@ struct Settings {
     s.tune = c.num("tuneWithControllers", 0) != 0; s.vsyncToPhotons = c.num("vsyncToPhotonsMs", 11) / 1000; s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
     s.headPrediction = c.num("headPrediction", 1); s.ctrlPrediction = c.num("controllerPrediction", 1); s.stickDeadzone = c.num("stickDeadzone", 0.04);
     s.ipd = c.num("ipdMm", 0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 4.0); s.frequency = c.num("displayFrequency", 90);
-    s.fov = std::clamp(c.num("fovDegrees", 94), 60.0, 120.0); s.minHaptic = c.num("minHapticMs", 100) / 1000; s.hapticGap = std::clamp(c.num("hapticGapMs", 30), 0.0, 100.0) / 1000; s.minStrength = c.num("minHapticStrength", 0.3); s.hapticGain = c.num("hapticStrength", 1);
+    s.fov = std::clamp(c.num("fovDegrees", 94), 60.0, 120.0); s.minHaptic = c.num("minHapticMs", 100) / 1000; s.maxHaptic = c.num("hapticMaxMs", 40) / 1000; s.maxHaptic = s.maxHaptic > 0 ? std::max(s.maxHaptic, 0.01) : 0; s.hapticGap = std::clamp(c.num("hapticGapMs", 30), 0.0, 100.0) / 1000; s.minStrength = c.num("minHapticStrength", 0.3); s.hapticGain = c.num("hapticStrength", 1);
     // Left hand; mirrored for the right. PICO's driver has one grip for the empty void and another while a game runs.
     s.ctrlRot[0] = {c.num("controllerPitch", 23), c.num("controllerYaw", 6), c.num("controllerRoll", -5)}; s.ctrlRot[1] = {c.num("gamePitch", 24), c.num("gameYaw", 1), c.num("gameRoll", 4)};
     s.sensor = {c.num("sensorX", -0.057), c.num("sensorY", -0.014), c.num("sensorZ", -0.057)}; s.winW = (int)c.num("testWindowWidth", 0); s.winH = (int)c.num("testWindowHeight", 0);
-    s.ctrlOff[0] = {c.num("controllerX", -0.003), c.num("controllerY", -0.03), c.num("controllerZ", -0.045)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 1) != 0;
+    s.ctrlOff[0] = {c.num("controllerX", -0.0035), c.num("controllerY", -0.0135), c.num("controllerZ", -0.055)}; s.ctrlOff[1] = {c.num("gameX", 0.002), c.num("gameY", -0.02), c.num("gameZ", -0.085)}; s.stuckRest = c.num("stuckThumbrestMs", 500) / 1000; s.gameGrip = c.num("gameGrip", 0) != 0; s.buzzFix = c.num("vibrationRepair", 1) != 0;
     s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
     s.wifi = c.num("headsetApp", 1) != 0; snprintf(s.address, sizeof s.address, "%s", c.str("headsetAddress", "").c_str()); for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;
     s.pads = c.num("picoControllers", 1) != 0; s.sound = c.num("headsetSound", 1) != 0; s.soundUsb = c.str("testSoundUsb", "VID_2D40&PID_0016");
@@ -245,16 +245,17 @@ struct Controller : vr::ITrackedDeviceServerDriver {
     for (int n = 0; n < NS; n++) if (prevS[n] != f[n]) { g_input->UpdateScalarComponent(sc[n], f[n], off); prevS[n] = f[n]; }
     if (skel && now - lastSkel > 0.010) { // finger poses follow the touch sensors
       float a = lastSkel ? 1.f - std::exp(-(float)std::min(now - lastSkel, 0.2) / 0.035f) : 1.f; lastSkel = now;
-      bool thumb = v[tAX] || v[tBY] || v[tSTICK] || v[tREST];
-      float want[5] = {thumb ? 1.f : 0.f, v[tTRIG] ? 0.35f + 0.65f * k.trigger : 0.f, 0.15f + 0.85f * f[GV], 0.15f + 0.85f * f[GV], 0.15f + 0.85f * f[GV]};
+      const bool on[4] = {v[tSTICK], v[tAX], v[tBY], v[tREST]}, down[4] = {v[STICK], v[AX], v[BY], false}; float spot[4]; thumbPlace(on, down, spot);
+      float want[5] = {0.f, v[tTRIG] ? 0.35f + 0.65f * k.trigger : 0.f, 0.15f + 0.85f * f[GV], 0.15f + 0.85f * f[GV], 0.15f + 0.85f * f[GV]};
       if (fingers) for (int n = 0; n < 5; n++) want[n] = fingers[n];
       bool moved = false; for (int n = 0; n < 5; n++) { float d = (want[n] - curl[n]) * a; if (std::fabs(d) > 1e-4f) moved = true; curl[n] += d; }
+      for (int n = 0; n < 4; n++) { float d = ((fingers ? 0.f : spot[n]) - thumbAt[n]) * a; if (std::fabs(d) > 1e-4f) moved = true; thumbAt[n] += d; }
       if (moved || prevB[SYS] < 0 || !skelSent) {
-        vr::VRBoneTransform_t t[31]; handPose(hand, curl, 0.8f, t); g_input->UpdateSkeletonComponent(skel, 0, t, 31); handPose(hand, curl, 1.f, t); g_input->UpdateSkeletonComponent(skel, 1, t, 31); skelSent = true;
+        vr::VRBoneTransform_t t[31]; handPose(hand, curl, 0.8f, t); if (!fingers) thumbPose(hand, thumbAt, t); g_input->UpdateSkeletonComponent(skel, 0, t, 31); handPose(hand, curl, 1.f, t); if (!fingers) thumbPose(hand, thumbAt, t); g_input->UpdateSkeletonComponent(skel, 1, t, 31); skelSent = true;
       }
     }
   }
-  bool skelSent = false;
+  bool skelSent = false; float thumbAt[4]{}; // stick, A or X, B or Y, rest
 };
 
 // ---------------------------------------------------------------- bare hands as devices of their own, as VRChat asks for: all finger joints, tracking level "full", nothing that pretends to be a controller and nothing that vibrates
@@ -338,13 +339,13 @@ public:
   void vibrate(int hand, const vr::VREvent_HapticVibration_t &e) {
     if (hands_) return; // the controllers lie somewhere
     Settings s = cfg(); std::lock_guard l(hl_);
-    haptic_[hand].ask(nowSeconds(), std::max(e.fDurationSeconds, 0.f), hapticAmp(e.fAmplitude, s.hapticGain, s.minStrength), s.minHaptic, s.hapticGap);
+    haptic_[hand].ask(nowSeconds(), std::max(e.fDurationSeconds, 0.f), hapticAmp(e.fAmplitude, s.hapticGain, hapticWeakest(s.minStrength, s.minHaptic, s.maxHaptic)), s.minHaptic, s.hapticGap, s.maxHaptic);
     asked_[hand] = e; asks_++; cv_.notify_all();
   }
   ~Session() { stop(); }
 private:
   std::unique_ptr<Transport> tx_; std::thread reader_, writer_; std::atomic<bool> run_{false}; std::mutex wl_, hl_; std::condition_variable cv_; HapticHand haptic_[2]; int asks_ = 0;
-  HeadPredictor predictor_; FineTurn fine_; ControllerPredictor ctrlPredictor_[2]; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
+  HeadPredictor predictor_; FineTurn fine_; ControllerPredictor ctrlPredictor_[2]; FrozenSpeed frozen_[2]; std::atomic<double> buzzUntil_[2]{-9, -9}; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
   std::vector<std::pair<float, float>> pts_; std::vector<bool> have_; size_t left_ = 0;
 
   bool send(const uint8_t *p, size_t n) { std::lock_guard l(wl_); return tx_->write(p, n); }
@@ -352,7 +353,7 @@ private:
   void request(uint8_t what) { uint8_t b[2] = {N3L_CMD_REQUEST, what}; bool a = send(b, 2); Sleep(2); if (!send(b, 2) && !a) logf("request %d not delivered", what); }
   std::atomic<int> buzzMode_{0}, buzzAck_{0}, buzzTries_{0};
   void buzz(int hand, const HapticHand::Out &h) {
-    if (!++buzzNo_) buzzNo_ = 1;
+    if (!++buzzNo_) buzzNo_ = 1; if (h.strength > 0) buzzUntil_[hand] = nowSeconds() + h.seconds + 0.1;
     n3l_buzz z{buzzNo_, (uint8_t)hand, h.seconds, 160.f, h.strength}; uint8_t b[20]; n3l_pack_buzz(b, &z); buzzSent_++;
     if (buzzMode_ < 2) { send(b, sizeof b); Sleep(2); send(b, sizeof b); return; } // PICO's service plays it, or an older helper
     for (int i = 0; i < 40 && run_; i++) { // 0.16 s at most. A confirmation takes about 5 ms, so there is usually one repeat too many, which is ignored
@@ -501,14 +502,15 @@ private:
   void controller(int h, Pose q, double t, double now) {
     Settings s = cfg(); if (!s.pads) { if (ctrlAt_[h]) ctrlAt_[h] = 1e-9; return; }
     if (hands_) return; // switched off: idle() tells SteamVR they are gone
-    double m = h ? -1 : 1; ctrlPredictor_[h].push(t, q.p, q.v, q.w); ctrlPredictor_[h].calm(q, t, s.ctrlCalm, s.ctrlSense); q.w = worldToBody(q.q, q.w);
+    double m = h ? -1 : 1; if (s.buzzFix) frozen_[h].fix(h, t, now < buzzUntil_[h], q); ctrlPredictor_[h].push(t, q.p, q.v, q.w); ctrlPredictor_[h].calm(q, t, s.ctrlCalm, s.ctrlSense); q.w = worldToBody(q.q, q.w);
     double ahead = 0, extra = s.ctrlExtra * ctrlPredictor_[h].quick(); // looking further ahead shows more of the tracking's noise, which the eye sees in slow movement
     if (s.ctrlPredictor && s.ctrlPrediction > 0 && len(q.v) < 25 && len(q.w) < 60) {
       ahead = ControllerPredictor::reach((s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015) + extra); q = ctrlPredictor_[h].ahead(q, ahead);
     }
     constexpr double d = 3.14159265358979 / 360; V3 r = s.ctrlRot[s.gameGrip && game], o = s.ctrlOff[s.gameGrip && game], e{r.x * d, r.y * m * d, r.z * m * d};
     Q rot = Q{std::cos(e.z), 0, 0, std::sin(e.z)} * Q{std::cos(e.y), 0, std::sin(e.y), 0} * Q{std::cos(e.x), std::sin(e.x), 0, 0};
-    vr::DriverPose_t p = makePose(attach(q, rot, {o.x * m, o.y, o.z}), t - s.poseLatency - now, s.ctrlPrediction, 25, 60);
+    V3 off{o.x * m, o.y, o.z}; if (!(s.gameGrip && game)) holdLikeTouch(rot, off, m); // PICO's own placement is for its own zero point
+    vr::DriverPose_t p = makePose(attach(q, rot, off), t - s.poseLatency - now, s.ctrlPrediction, 25, 60);
     p.poseTimeOffset += ahead - extra; // PICO's headset service sends the pose of 20 ms later and its driver calls that the present one
     ctrl[h].submit(p); ctrlAt_[h] = now; seen[h] = true;
   }

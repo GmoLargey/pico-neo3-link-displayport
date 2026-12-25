@@ -178,6 +178,13 @@
         123,
         198
       ]
+    },
+    "/pose/openxr_grip": {
+      "type": "pose",
+      "binding_image_point": [
+        357,
+        295
+      ]
     }
   },
   "default_bindings": [

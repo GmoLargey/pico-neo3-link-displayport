@@ -81,6 +81,11 @@ inline Pose attach(const Pose &a, Q rot, V3 offset) {
   return o;
 }
 
+// Games know where a hand is by where it holds a Touch controller. Our handle lies elsewhere from the tracked point, so what SteamVR gets is moved until handle, grip
+// button and trigger lie where Touch has them; the model's zero point moved by the same (tools/gen_controller.py), so it is drawn where the real one is. Left hand; x mirrored for the right.
+inline const double kTouchTurn = -11 * 3.14159265358979 / 180; inline constexpr V3 kTouchMove{0.0065, -0.040, 0.025};
+inline void holdLikeTouch(Q &rot, V3 &offset, double m) { Q g{std::cos(kTouchTurn / 2), std::sin(kTouchTurn / 2), 0, 0}; rot = rot * conj(g); offset = rotate(g, offset) - V3{kTouchMove.x * m, kTouchMove.y, kTouchMove.z}; }
+
 struct Keys { uint8_t buttons = 0, touch = 0; float x = 0, y = 0, trigger = 0, grip = 0; };
 inline float stick(uint8_t v, float dead) { // 0..255, centre 128; radial shape is left to SteamVR
   float f = std::clamp((v - 128) / 127.f, -1.f, 1.f); return std::fabs(f) < dead ? 0.f : f;
@@ -224,6 +229,28 @@ struct HeadPredictor {
   static double reach(double sec) { return std::clamp(sec, kFirst * 0.005, (kFirst + kRows - 1.001) * 0.005); }
 };
 
+// While a controller vibrates, the headset stops updating its speed: only the cameras' corrections come through (about 26 a second), then it jumps to
+// the right value. Direction and turning speed stay fresh. A hand mostly turns about the wrist, and that part of the speed follows from the turning
+// (three quarters of all changes in real play), so the frozen speed is carried on with it. The motor also shakes the turning speed itself, which a laser
+// pointer shows, so in calm movement that is smoothed a little. Measured and tuned with src/tests/ctl_frozen.cpp on real play.
+struct FrozenSpeed {
+  static constexpr V3 kLever{0.061, 0.057, -0.143};  // from the wrist to the tracked point, left hand, own axes; the right hand is mirrored
+  static constexpr double kForget = 0.08, kSlow = 0.05, kSmooth = 0.015, kLong = 0.15; // position error fades; a fast arm slows down in a hit; turning; nothing real is frozen longer
+  bool any = false; int same = 0; double t = 0, since = 0, hot = -1; Q q; V3 v, wrist, turn0, off, w; // v: as reported last; wrist: the part that does not come from turning; off: what the position missed
+  // speeds in room axes, as the headset sends them. buzzing: the driver has a vibration running, or just had
+  void fix(int hand, double now, bool buzzing, Pose &s) {
+    double dt = any ? now - t : 0; if (dt < 0 || dt > 0.05) any = false, dt = 0;
+    V3 r{hand ? -kLever.x : kLever.x, kLever.y, kLever.z}, turn = cross(s.w, rotate(s.q, r)), said = s.v;
+    bool held = any && said.x == v.x && said.y == v.y && said.z == v.z, moved = s.q.w != q.w || s.q.x != q.x || s.q.y != q.y || s.q.z != q.z;
+    if (!held) same = 0, wrist = said - turn, turn0 = turn, since = now; else if (moved) same++;
+    double fast = len(said);
+    if (buzzing && same && fast > 0 && now - since < kLong && len(s.w) < 40) { s.v = wrist * std::exp(-(now - since) / kSlow * std::clamp(fast - 0.5, 0.0, 1.0)) + turn; if (same > 1) hot = now; }
+    off = (off + (s.v - said) * dt) * std::exp(-dt / kForget); s.p = s.p + off;
+    w = any && now - hot < 0.03 ? w + (s.w - w) * std::max(std::clamp((len(s.w) - 1) / 3, 0.0, 1.0), 1 - std::exp(-dt / kSmooth)) : s.w; s.w = w;
+    any = true; t = now; q = s.q; v = said;
+  }
+};
+
 // The same for a controller in the hand, whose position matters too. Its reported speed runs behind the position, so the steps the position
 // really made are used as well. Everything in room axes. Weights learned by src/tests/fir_ctl.py from real swings.
 struct ControllerPredictor {
@@ -274,6 +301,8 @@ struct ControllerPredictor {
   static double reach(double sec) { return std::clamp(sec, 0.01, (kCtrlRows - 0.001) * 0.01); }
 };
 
+// A pulse that is cut short is felt less, so the weakest strength rises, to twice its value at most.
+inline double hapticWeakest(double weakest, double shortest, double longest) { return longest > 0 && longest < shortest ? weakest * std::min(2.0, shortest / longest) : weakest; }
 // Strength for the motor. Weak requests are lifted to the weakest one that can be felt, but never above what the user has set, so 0 is off.
 inline float hapticAmp(float asked, double gain, double weakest) { return asked > 0 && gain > 0 ? (float)std::clamp(std::max(asked * gain, std::min(weakest, gain)), 0.0, 1.0) : 0.f; }
 
@@ -281,10 +310,14 @@ inline float hapticAmp(float asked, double gain, double weakest) { return asked 
 // a pulse of its own, at least minHapticMs long, buzzed on for 100 ms after every hit, and fast hits became one long buzz. So a hit is followed as
 // one vibration: the shortest length counts from its start, it ends when the game says, and a new hit while the motor still runs is set apart by a
 // short break. The motor is only told what changes.
+// The running motor shakes the controller's motion sensor: 100 ms at any strength make the drawn controller tremble 2-3 times as much, 20 ms leave it
+// as steady as none (measured, src/tests/buzz_live.py). So `longest` cuts ticks and hits short. A rumble the game keeps going, or a single one of over
+// 0.25 s, stays whole.
 struct HapticHand {
   struct Out { float seconds, strength; };
-  double start = -1e9, asked = -1e9, end = -1e9, motorEnd = -1e9, onAt = 0; float amp = 0, motorAmp = 0; bool steady = false, stop = false, on = false;
-  void ask(double now, double sec, float a, double shortest, double gap) {
+  double start = -1e9, asked = -1e9, end = -1e9, motorEnd = -1e9, onAt = 0, lim = 1e300, first = 0; float amp = 0, motorAmp = 0; bool steady = false, stop = false, on = false;
+  void ask(double now, double sec, float a, double shortest, double gap, double longest = 0) {
+    if (longest > 0) shortest = std::min(shortest, longest);
     if (a <= 0) { // the game stops it
       asked = now; if (end <= now) return;
       end = std::min(end, std::max(now, start + shortest)); on = end > now; onAt = std::max(onAt, now); stop = !on && motorEnd > now; return;
@@ -293,9 +326,10 @@ struct HapticHand {
     if (hit) {
       bool running = now < motorEnd + gap && now - start >= 0.06; start = onAt = now; steady = false;
       if (gap > 0 && running) { stop = now < motorEnd - 0.005; onAt = std::min(now, motorEnd) + gap; }
-      on = true; end = std::max(e, start + shortest);
+      bool cut = longest > 0 && sec <= 0.25; lim = cut ? onAt + longest : 1e300; first = e; if (cut) start = onAt;
+      on = true; end = std::min(std::max(e, start + shortest), lim);
     } else {
-      steady = !jump && (steady || std::fabs(e - asked) < 0.005); end = std::max(e, start + shortest);
+      steady = !jump && (steady || std::fabs(e - asked) < 0.005); if (e > first + 0.02) lim = 1e300; end = std::min(std::max(e, start + shortest), lim);
       if (end > motorEnd + 0.005 || end < motorEnd - 0.015 || std::fabs(a - motorAmp) > 0.08f) on = true, onAt = std::max(onAt, now);
     }
     asked = e; amp = a;

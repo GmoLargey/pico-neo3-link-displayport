@@ -7,7 +7,8 @@ static class Test {
     if (a[0] == "--test-shots") {
       Func<State> good = () => new State { SteamVR = true, PicoLink = true, Installed = true, Current = true, Adb = "adb", Usb = "device", App = Pc.AppVersion, AppSeen = Pc.AppVersion };
       var l = new List<State>(); l.Add(new State { SteamVR = true, PicoLink = true }); l.Add(new State { SteamVR = true }); var s = good(); s.Usb = ""; s.Cable = s.Dp = true; l.Add(s); s = good(); s.AutoDp = true; s.PicoLinkRuns = true; l.Add(s); s = good(); s.PicoBack = true; s.App = s.AppSeen = "1.0.0-beta.3"; l.Add(s); s = good(); s.Usb = s.AppSeen = ""; l.Add(s); s = good(); s.Cable = s.Dp = true; s.Rate = 90; l.Add(s); s = good(); s.Cable = s.Dp = s.VrRuns = true; s.Xr = "Virtual Desktop"; l.Add(s);
-      for (int i = 0; i < l.Count; i++) { var w = new Win(); w.Show(l[i]); w.Shot(Path.Combine(a[1], "win" + i + ".png")); } return 0;
+      for (int i = 0; i < l.Count; i++) { var w = new Win(); w.Show(l[i]); w.Shot(Path.Combine(a[1], "win" + i + ".png")); }
+      foreach (var p in new[] { "Home", "Picture", "Tracking", "System", "Advanced" }) { var w = new Win(); var n = good(); n.Cable = n.Dp = true; n.PicoLink = false; w.Show(n); w.Page(p); w.Shot(Path.Combine(a[1], "page" + p + ".png")); } new Win().ShotGestures(Path.Combine(a[1], "gestures.png")); return 0;
     }
     if (a[0] == "--test-tray") { // plays DisplayPort sessions against the helper: [second, cable, display, SteamVR]
       var o = new List<string>(); var t0 = DateTime.UtcNow; Func<double> at = () => (DateTime.UtcNow - t0).TotalSeconds; bool vr = false; int starts = 0;

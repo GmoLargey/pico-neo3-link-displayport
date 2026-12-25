@@ -13,6 +13,7 @@
   "headsetSound": true,
   "ignoreStuckThumb": true,
   "vibrationPercent": 100,
+  "vibrationLength": 40,
   "stickDeadzonePercent": 4,
   "controllerSmoothing": 60,
   "controllerSensitivityPercent": 100,

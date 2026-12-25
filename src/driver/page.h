@@ -23,7 +23,7 @@ const PageRow kPage[] = {
   {"picoControllers", "picoControllers", true, 1},
   {"bodyHips", "bodyHips", true, 1}, {"bodyFeet", "bodyFeet", true, 1}, {"bodyKnees", "bodyKnees", true, 1}, {"bodyChest", "bodyChest", true, 0}, {"bodyElbows", "bodyElbows", true, 0},
   {"headsetSound", "headsetSound", true, 1}, {"ignoreStuckThumb", "stuckThumbrestMs", true, 500},
-  {"vibrationPercent", "hapticStrength", false, 1, 100, 0, 100, 0}, {"stickDeadzonePercent", "stickDeadzone", false, 0.04, 100, 0, 20, 0},
+  {"vibrationPercent", "hapticStrength", false, 1, 100, 0, 100, 0}, {"vibrationLength", "hapticMaxMs", false, 40, 1, 10, 100, 0, true}, {"stickDeadzonePercent", "stickDeadzone", false, 0.04, 100, 0, 20, 0},
   {"handTracking", "handTracking", true, 0}, {"handsAsControllers", "handsAsControllers", true, 0}, {"controllerSmoothing", "controllerSmoothMs", false, 60, 1, 0, 200, 0}, {"controllerSensitivityPercent", "controllerSensitivity", false, 1, 100, 25, 300, 0}, {"controllerLead", "controllerExtraMs", false, 0, 1, 0, 40, 0},
   {"sharpnessPercent", "sharpness", false, 0, 100, 0, 100, 0}, {"brightnessPercent", "brightness", false, 1, 100, 50, 150, 0},
   {"contrastPercent", "contrast", false, 1, 100, 50, 150, 0}, {"saturationPercent", "saturation", false, 1, 100, 0, 200, 0}, {"vibrancePercent", "vibrance", false, 0, 100, -100, 100, 0},

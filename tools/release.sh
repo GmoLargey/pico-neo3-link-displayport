@@ -10,7 +10,7 @@ cp -r package/. "$O/$N/files/"; mv "$O/$N/files/Neo 3 Link.exe" "$O/$N/"; cp pac
  cp LICENSE "$O/$N/LICENSE.txt"; cp THIRD-PARTY.txt "$O/$N/"; cp tools/README-download.txt "$O/$N/READ ME FIRST.txt"
 sed -i 's/$/\r/' "$O/$N/LICENSE.txt" "$O/$N/THIRD-PARTY.txt" "$O/$N/READ ME FIRST.txt"
 (cd "$O" && "/c/Program Files/7-Zip/7z.exe" a -tzip -mx9 -bso0 "$N.zip" "$N"); echo "$O/$N.zip"; fi
-cp -r package docs linux README.md LICENSE THIRD-PARTY.txt .gitattributes "$O/public/"; printf 'build/\nsigning/\n' > "$O/public/.gitignore"
+cp -r .github package docs linux README.md LICENSE THIRD-PARTY.txt .gitattributes "$O/public/"; printf 'build/\nsigning/\n' > "$O/public/.gitignore"
 mkdir -p "$O/public/src/headset" "$O/public/tools"; cp -r src/common src/driver src/mirror src/app src/window "$O/public/src/"; cp src/headset/n3ldpd.c "$O/public/src/headset/"
-cp tools/build.sh tools/build_app.sh tools/build_window.sh tools/shader.sh tools/env.sh tools/build_linux.sh tools/release_linux.sh tools/gen_legacy.py tools/gen_hand.py tools/gen_hand_device.py tools/gen_controller.py tools/gen_icons.py tools/glb.py tools/release.sh tools/README-download.txt "$O/public/tools/"
+cp tools/build.sh tools/build_app.sh tools/build_window.sh tools/shader.sh tools/env.sh tools/build_linux.sh tools/release_linux.sh tools/gen_legacy.py tools/gen_hand.py tools/gen_thumb.py tools/gen_hand_device.py tools/gen_controller.py tools/gen_icons.py tools/glb.py tools/release.sh tools/README-download.txt "$O/public/tools/"
 echo "$O/public"

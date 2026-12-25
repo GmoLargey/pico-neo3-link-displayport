@@ -1,5 +1,5 @@
 # Our own controller model for SteamVR, built from formulas: package/pc/n3ldp/resources/rendermodels/neo3_l and neo3_r. Run from the project root, takes about 20 seconds.
-# The sizes are those of the real controller (the ring has to sit where the real one is), the pose points are the ones games already get from PICO's model. No part of PICO's mesh or textures is used.
+# The sizes are those of the real controller (the ring has to sit where the real one is), the zero point and the pose points are those of SteamVR's Touch controllers, seen from the hand. No part of PICO's mesh or textures is used.
 import json, math, os, struct, sys, zlib
 OUT = sys.argv[1] if len(sys.argv) > 1 and __name__ == '__main__' else 'package/pc/n3ldp/resources/rendermodels'; CELL = 2. # mm
 sub = lambda a, b: (a[0] - b[0], a[1] - b[1], a[2] - b[2]); add = lambda a, b, k=1.: (a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k); dot = lambda a, b: a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -19,14 +19,15 @@ M = unit((-.076, .952, -.298)); PLATE = 19.0; AWAY = unit(cross(M, (1, 0, 0))); 
 def on(x, z, h=0): return add((x, (PLATE - M[0] * x - M[2] * z) / M[1], z), M, h) # a place on the plate
 MID = on(2.3, 30)
 N, U, W = (.136, -.208, .969), (.990, 0, -.139), (.029, .978, .206) # the ring: axis, right, up
-RING = [44.7, 46.6, 47.4, 44.9, 41.6, 41.4, 44.5, 47.4, 47.0, 44.6, 43.8, 44.0, 44.5, 44.6, 44.6, 44.6, 44.5, 44.3] # outer radius every 20 degrees from -180
+GROW = 3.9 # a real ring is 98 mm wide by the ruler. It grows to both sides and upwards, its lower edge stays on the head
+RING = [r + GROW for r in (44.7, 46.6, 47.4, 44.9, 41.6, 41.4, 44.5, 47.4, 47.0, 44.6, 43.8, 44.0, 44.5, 44.6, 44.6, 44.6, 44.5, 44.3)] # outer radius every 20 degrees from -180
 def ring(across=22, around=108): # swept once around
     def radius(turn):
         t = turn * 18; i = int(t) % 18; f = t - int(t); w = [RING[(i + k) % 18] for k in (-1, 0, 1, 2)]
         return w[1] + .5 * f * (w[2] - w[0] + f * (2 * w[0] - 5 * w[1] + 4 * w[2] - w[3] + f * (3 * (w[1] - w[2]) + w[3] - w[0])))
     def at(turn, s): # s: once around the cross-section, a rounded bar that bulges outwards
         q = math.tau * s; x, y = math.cos(q), math.sin(q); e = 2 / 5; x, y = abs(x) ** e * (1 if x > 0 else -1), abs(y) ** e * (1 if y > 0 else -1); c = 13.35 * y; r = radius(turn % 1) - 3.4 + 3.4 * x - (1.5 if x > 0 else -.2) * y * y * abs(x); g = (turn - .5) * math.tau
-        a, b = r * math.cos(g) - 2.9, r * math.sin(g) + 39.7 + .17 * c; return add(add(tuple(a * k for k in U), W, b), N, c - 16.1)
+        a, b = r * math.cos(g) - 2.9, r * math.sin(g) + 39.7 + GROW + .17 * c; return add(add(tuple(a * k for k in U), W, b), N, c - 16.1)
     V, F = [], []
     for i in range(around):
         for j in range(across): t, s = i / around, (j + .5) / across; n = cross(sub(at(t + .002, s), at(t - .002, s)), sub(at(t, s + .004), at(t, s - .004))); V.append((at(t, s), unit(n))); F.append([i * across + j, i * across + (j + 1) % across, (i + 1) % around * across + (j + 1) % across, (i + 1) % around * across + j])
@@ -132,13 +133,31 @@ def spot(c, p, n, flat, m): # where in its field a point takes its colour from: 
     l = .5 + .5 * dot(n, LIGHT); l = .12 + .62 * l * l + .20 * max(0, dot(n, unit((.8, .1, .5)))) ** 3 + .35 * max(0, dot(n, unit((-.15, .75, .65)))) ** 18
     if c == 'body': l *= min(1, max(.45, .55 + .02 * abs(p[2] - 6)) if p[2] < 28 and p[1] < 17 else 1) # darker where ring, trigger and head meet
     return 0, max(-1, min(1, 2 * l - 1))
+# Games hold things the way a hand holds a Touch controller: they know its handle's place from the tracked point. So the model's zero point is moved until our handle, grip button and trigger lie where Touch has them (src/tests/grip_match.py). driver.cpp turns the pose the other way (kTouchTurn, kTouchMove), so the drawing stays with the real controller.
+TURN, MOVE = math.radians(-11), (-6.5, -40., 25.) # right hand, mm
+def lean(v): return (v[0], v[1] * math.cos(TURN) - v[2] * math.sin(TURN), v[1] * math.sin(TURN) + v[2] * math.cos(TURN))
+def place(p): return add(lean(p), MOVE)
+def turned_xyz(e): # the same for SteamVR's rotate_xyz (x first, then y, then z)
+    x, y, z = (math.radians(a) for a in e); cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
+    c = [lean((cz * cy, sz * cy, -sy)), lean((cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx)), lean((cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx))]
+    return [round(math.degrees(a), 3) for a in (math.atan2(c[1][2], c[2][2]), math.asin(max(-1, min(1, -c[0][2]))), math.atan2(c[0][1], c[0][0]))]
+def move_all(j, m): # every place, axis and direction in the model's description; m: 1 right, -1 left
+    at = lambda o: [round(o[0] + MOVE[0] * m / 1e3, 5)] + [round(a + b / 1e3, 5) for a, b in zip(lean(o)[1:], MOVE[1:])]
+    for c in j['components'].values():
+        l, o = c['component_local'], c.get('motion', {}); l['origin'], l['rotate_xyz'] = at(l["origin"]), turned_xyz(l['rotate_xyz'])
+        for k in ('center', 'pivot'):
+            if k in o: o[k] = at(o[k])
+        for k in ('axis', 'press_translate'):
+            if k in o: o[k] = [round(a, 6) for a in lean(o[k])]
+        if 'rotate_xyz' in o: o['rotate_xyz'] = turned_xyz(o["rotate_xyz"])
+    j['components']['body']['component_local'] = dict(origin=[0.0, 0.0, 0.0], rotate_xyz=[0.0, 0.0, 0.0])
 def write(name, faces, side):
     v, n, t, out, m = [], [], [], [], 1 if side == 'r' else -1
     for V, F, c, flat in faces:
         k = sum(dot(cross(sub(V[f[1]][0], V[f[0]][0]), sub(V[f[2]][0], V[f[0]][0])), V[f[0]][1]) > 0 for f in F); F = F if 2 * k > len(F) else [f[::-1] for f in F] # all seen from outside
         o = len(v); kind = {'a': 'x', 'b': 'y'}.get(c, c) if side == 'l' else c; sx, sy = SHEET[kind][:2]
         for p, q in V:
-            v.append((p[0] * m, p[1], p[2])); n.append((q[0] * m, q[1], q[2]))
+            g, r = place(p), lean(q); v.append((g[0] * m, g[1], g[2])); n.append((r[0] * m, r[1], r[2]))
             u, w = spot(c, p, q, flat, m); t.append(((sx + .5 + u * .48) / 4, 1 - (sy + .5 - w * .48) / 4))
         out += [[i + o + 1 for i in (f if m > 0 else f[::-1])] for f in F]
     tri = [t_ for f in out for t_ in ((f[0], f[1], f[2]), (f[0], f[2], f[3])) if len({v[i - 1] for i in t_}) == 3]
@@ -153,5 +172,6 @@ if __name__ == '__main__':
             joystick=dict(filename='stick.obj', motion=dict(type='joystick', controller_axis=0, component_path='/input/joystick', center=r3(STICK, m), rotate_xyz=[0.0, 0.0, 0.0], joystick_rotation_x=[14, -14], joystick_rotation_y=[14, -14], press_translate=[round(x * .0012, 6) for x in down]), component_local=dict(origin=r3(STICK, m), rotate_xyz=[0.0, 0.0, 0.0])),
             trigger=dict(filename='trigger.obj', motion=dict(type='rotate', controller_axis=1, controller_axis_component=0, trigger_path='/input/trigger', value_mapping=[0.0, -13.0], pivot=[0.0, .012, .018], axis=[1.0, 0.0, 0.0]), component_local=dict(origin=[.0043 * m, -.005, .022], rotate_xyz=[0.0, 0.0, 0.0])),
             button_grip=dict(filename='grip.obj', motion=dict(type='translate', trigger_path='/input/grip', controller_axis=2, controller_axis_component=0, value_mapping=[0.0, .0014], axis=[1.0 * m, 0.0, 0.0]), component_local=dict(origin=[-.008 * m, .0155, .069], rotate_xyz=[0.0, 0.0, 0.0])),
-            base=still([0.0, -.014, .174], [-.821, -180.0, 0.0]), tip=still([0.0, -.01, -.007], [-21.282, 3.0, 0.0]), front=still([0.0, -.01, -.007], [-55.0, 0.0, 0.0]), gdc2015=still([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]), handgrip=still([0.0, .003, .097], [5.037, 0.0, 0.0])))
+            base=still([0.0, -.014, .174], [-.821, -180.0, 0.0]), tip=still([0.0, -.01, -.007], [-21.282, 3.0, 0.0]), front=still([0.0, -.01, -.007], [-55.0, 0.0, 0.0])))
+        move_all(j, m); j['components'].update(gdc2015=still([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]), handgrip=still([0.0, .003, .097], [5.037, 0.0, 0.0]), openxr_grip=still([-.007 * m, -.0018, .1019], [20.6, 0.0, 0.0]), openxr_aim=still([-.007 * m, -.0389, .0095], [-39.4, 0.0, 0.0]), openxr_handmodel=still([.0112 * m, -.0018, .1019], [-39.4, 0.0, 0.0])) # as Touch
         json.dump(j, open(d + 'neo3_%s.json' % s, 'w', newline='\n'), indent=1)

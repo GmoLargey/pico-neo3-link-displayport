@@ -45,6 +45,17 @@
     "decimals": 0
    },
    {
+    "name": "/settings/driver_n3ldp/vibrationLength",
+    "type": "float",
+    "control": "slider",
+    "label": "Vibration length (ms, shorter is steadier, 100 is no limit)",
+    "min": "/driver_n3ldp/vibrationLength/min",
+    "max": "/driver_n3ldp/vibrationLength/max",
+    "detent": "/driver_n3ldp/vibrationLength/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
     "name": "/settings/driver_n3ldp/stickDeadzonePercent",
     "type": "float",
     "control": "slider",
