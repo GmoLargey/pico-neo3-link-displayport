@@ -229,6 +229,22 @@ struct HeadPredictor {
   static double reach(double sec) { return std::clamp(sec, kFirst * 0.005, (kFirst + kRows - 1.001) * 0.005); }
 };
 
+// Games ask SteamVR for the head 45 to 85 ms ahead, the headset's picture is corrected again about 20 ms before it is shown. SteamVR covers the time after
+// HeadPredictor's pose with the speed that comes with it, and that speed's noise is what trembles in game windows and recordings (a tester's: 3 to 8 arcmin).
+// So small changes of the speed are smoothed; the larger one is, the more of it passes, over kTurn or kMove all of it. Tuned with src/tests/head_far.cpp: 65 ms
+// ahead about half the tremble at rest, a fifth to a third less in slow turning; the same picture in the headset, quick turns unchanged.
+struct CalmSpeed {
+  static constexpr double kTime = 0.1, kTurn = 0.3, kMove = 0.15; V3 w, v; double t = -1;
+  void push(double now, Pose &s) {
+    const double dt = now - t;
+    if (t >= 0 && dt >= 0 && dt <= 0.05) {
+      auto step = [&](V3 &o, V3 n, double full) { o = o + (n - o) * std::min(std::max(1 - std::exp(-dt / kTime), len(n - o) / full), 1.0); };
+      if (dt > 0.001) step(w, s.w, kTurn), step(v, s.v, kMove), t = now; // else the same packet again
+    } else w = s.w, v = s.v, t = now;
+    s.w = w; s.v = v;
+  }
+};
+
 // While a controller vibrates, the headset stops updating its speed: only the cameras' corrections come through (about 26 a second), then it jumps to
 // the right value. Direction and turning speed stay fresh. A hand mostly turns about the wrist, and that part of the speed follows from the turning
 // (three quarters of all changes in real play), so the frozen speed is carried on with it. The motor also shakes the turning speed itself, which a laser
