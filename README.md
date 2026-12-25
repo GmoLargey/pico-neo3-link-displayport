@@ -1,3 +1,5 @@
+![DisplayPort PCVR, rebuilt: Pico Neo 3 Link community driver by GmoLargey](docs/banner.jpg)
+
 # Neo 3 Link Community DisplayPort driver
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** It adds the touch controls PICO's software leaves out, steadier tracking, controllers that sit where you hold them, and full body tracking. No root needed, and the picture is still sent straight to the headset's panel, not streamed.
