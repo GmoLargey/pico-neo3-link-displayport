@@ -1,6 +1,7 @@
 // "Adjust hidden area": shows in the headset, over any game, which part of the picture the driver's hiddenAreaSize setting leaves undrawn,
 // and changes it with a slider here or with the controllers in VR (both grips held, right stick up or down; the driver does that part).
 // The window shows the same on an example picture of the whole field of view, also while SteamVR is not running (then it edits the settings file).
+// With --ring only the ring, for the slider in SteamVR's own settings (started by the driver).
 // The dark surround with its green ring is a SteamVR overlay fixed to the head, so it follows the size at once. The driver saves the size.
 #define NOMINMAX
 #include "runtime.h"
@@ -43,7 +44,32 @@ static void iniSave(double v) { // the one line, the rest of the file stays as i
   if (a == std::string::npos) t += std::string("\n") + l + "\n"; else { size_t e = t.find_first_of("\r\n", a); t.replace(a, (e == std::string::npos ? t.size() : e) - a, l); }
   std::ofstream(iniPath(), std::ios::binary | std::ios::trunc) << t;
 }
-int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
+static constexpr float kHole = 0.5f, kFar = 50;
+static uint64_t makeRing(void **ov, const char *key) { // black with a round hole of half the width, and a green ring where the black begins: black alone cannot be told from a dark sky
+  constexpr uint32_t N = 1024; uint64_t o = 0; if (((int (*)(const char *, const char *, uint64_t *))ov[1])(key, "Neo 3 Link hidden area", &o)) return 0;
+  std::vector<uint32_t> p((size_t)N * N); for (uint32_t y = 0; y < N; y++) for (uint32_t x = 0; x < N; x++) { float q = std::hypot(x + .5f - N / 2, y + .5f - N / 2) - N / 2 * kHole; p[(size_t)y * N + x] = (uint32_t)(255 * std::clamp(q + .5f, 0.f, 1.f)) << 24 | (q < 10 ? 0xFF00 : 0); }
+  float at[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -kFar}; // far away: the same place for both eyes
+  ((int (*)(uint64_t, uint32_t))ov[19])(o, 1000); ((int (*)(uint64_t, uint32_t, float *))ov[34])(o, 0, at); ((int (*)(uint64_t, void *, uint32_t, uint32_t, uint32_t))ov[62])(o, p.data(), N, N, 4); return o;
+}
+static void showRing(void **ov, uint64_t o, float v, float k) { // v: size in percent, 0 is off; k: tangent of half the field of view
+  if (!o) return; if (v > 0) { ((int (*)(uint64_t, float))ov[21])(o, 2 * v / 100 * k * kFar / kHole); ((int (*)(uint64_t))ov[43])(o); } else ((int (*)(uint64_t))ov[44])(o);
+}
+// "--ring": no window, only the ring. The driver starts it when the slider in SteamVR's own settings is moved and says when it is over (an empty answer).
+static int ringOnly() {
+  HMODULE vr = LoadLibraryW(runtimeDir().c_str()); if (!vr) return 1; int e = 0; ((uint32_t(*)(int *, int, const char *))GetProcAddress(vr, "VR_InitInternal2"))(&e, 3, 0); if (e) return 1;
+  auto get = (void *(*)(const char *, int *))GetProcAddress(vr, "VR_GetGenericInterface"); auto sys = (void **)get("FnTable:IVRSystem_022", &e), ov = (void **)get("FnTable:IVROverlay_026", &e), dbg = (void **)get("FnTable:IVRDebug_001", &e); uint64_t o = 0;
+  if (sys && ov && dbg && (o = makeRing(ov, "n3ldp.hidden_ring"))) {
+    float t[4], k = 1.07f, shown = -1; ((void (*)(int, float *, float *, float *, float *))sys[2])(0, t, t + 1, t + 2, t + 3); if (t[1] > 0.3f) k = t[1];
+    for (bool on = true; on; Sleep(10)) {
+      uint8_t ev[128]; while (((bool (*)(void *, uint32_t))sys[29])(ev, 64)) if (*(uint32_t *)ev == 700) ((void (*)())sys[43])(), on = false; // SteamVR closes
+      char a[64] = ""; ((uint32_t(*)(uint32_t, const char *, char *, uint32_t))dbg[3])(0, "hidden_ring", a, sizeof a); if (!a[0]) break; if (float v = (float)atof(a); v != shown) showRing(ov, o, shown = v, k);
+    }
+    ((int (*)(uint64_t))ov[2])(o);
+  }
+  ((void (*)())GetProcAddress(vr, "VR_ShutdownInternal"))(); return 0;
+}
+int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR line, int) {
+  if (wcsstr(line, L"--ring")) return ringOnly();
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   HMODULE vr = LoadLibraryW(runtimeDir().c_str()); if (!vr) { MessageBoxW(0, L"SteamVR was not found.", L"Adjust hidden area", MB_ICONERROR); return 1; }
   auto init = (uint32_t(*)(int *, int, const char *))GetProcAddress(vr, "VR_InitInternal2"); auto down = (void (*)())GetProcAddress(vr, "VR_ShutdownInternal"); auto get = (void *(*)(const char *, int *))GetProcAddress(vr, "VR_GetGenericInterface");
@@ -61,7 +87,7 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
   SendMessageW(g_bar, TBM_SETRANGE, TRUE, MAKELPARAM(kMin, kMax)); SendMessageW(g_bar, TBM_SETPAGESIZE, 0, 4); SendMessageW(help, WM_SETFONT, (WPARAM)f, 1); SendMessageW(g_note, WM_SETFONT, (WPARAM)small_, 1); SendMessageW(g_text, WM_SETFONT, (WPARAM)big, 1);
   ShowWindow(h, SW_SHOW); SetFocus(g_bar);
 
-  ULONGLONG wait = 0, look = 0; double pending = 0; void **sys = 0, **ov = 0, **dbg = 0; uint64_t o = 0; ULONGLONG next = 0; float k = 1.07f, shown = -1; std::wstring said; int e = 0; constexpr float kHole = 0.5f, kFar = 50; constexpr uint32_t N = 1024;
+  ULONGLONG wait = 0, look = 0; double pending = 0; void **sys = 0, **ov = 0, **dbg = 0; uint64_t o = 0; ULONGLONG next = 0; float k = 1.07f, shown = -1; std::wstring said; int e = 0;
   auto say = [&](const std::wstring &t) { if (t != said) said = t, SetWindowTextW(g_text, t.c_str()); };
   auto drop = [&] { if (o) ((int (*)(uint64_t))ov[2])(o); o = 0; if (sys) down(); sys = ov = dbg = 0; shown = -1; next = GetTickCount64() + 2000; };
   for (MSG m;;) {
@@ -73,12 +99,7 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
         if (!sys || !ov || !dbg) { sys = 0; down(); }
         else {
           float t[4]; ((void (*)(int, float *, float *, float *, float *))sys[2])(0, t, t + 1, t + 2, t + 3); if (t[1] > 0.3f) k = t[1];
-          if (((int (*)(const char *, const char *, uint64_t *))ov[1])("n3ldp.hidden_area", "Neo 3 Link hidden area", &o)) o = 0;
-          else { // black with a round hole of half the width, and a green ring where the black begins: black alone cannot be told from a dark sky
-            std::vector<uint32_t> p((size_t)N * N); for (uint32_t y = 0; y < N; y++) for (uint32_t x = 0; x < N; x++) { float q = std::hypot(x + .5f - N / 2, y + .5f - N / 2) - N / 2 * kHole; p[(size_t)y * N + x] = (uint32_t)(255 * std::clamp(q + .5f, 0.f, 1.f)) << 24 | (q < 10 ? 0xFF00 : 0); }
-            float at[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -kFar}; // far away: the same place for both eyes
-            ((int (*)(uint64_t, uint32_t))ov[19])(o, 1000); ((int (*)(uint64_t, uint32_t, float *))ov[34])(o, 0, at); ((int (*)(uint64_t, void *, uint32_t, uint32_t, uint32_t))ov[62])(o, p.data(), N, N, 4);
-          }
+          o = makeRing(ov, "n3ldp.hidden_area");
         }
       }
     }
@@ -94,7 +115,7 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int) {
       shown = v; SendMessageW(g_bar, TBM_SETPOS, TRUE, v > 0 ? std::lround(v * 2) : kMax); g_pic.mask(v); InvalidateRect(h, &g_at, FALSE);
       double R = v / 100, cut = R <= 0 ? 0 : 1 - (R <= 1 ? 3.14159265 * R * R / 4 : std::sqrt(R * R - 1) + R * R * (3.14159265 / 4 - std::acos(1 / R))); // share of a square outside the circle
       wchar_t t[100]; if (v > 0) swprintf(t, 100, L"%.0f%% fewer pixels to draw\nSize %.0f", cut * 100, v); else swprintf(t, 100, L"Off\nEverything is drawn"); say(t);
-      if (o) { if (v > 0) { ((int (*)(uint64_t, float))ov[21])(o, 2 * v / 100 * k * kFar / kHole); ((int (*)(uint64_t))ov[43])(o); } else ((int (*)(uint64_t))ov[44])(o); }
+      showRing(ov, o, v, k);
     }
     if (g_done && g_set < 0) DestroyWindow(h); // the size is with the driver, or written on the way out
     GdiFlush(); // or the last things drawn wait in this thread
