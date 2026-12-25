@@ -69,6 +69,7 @@ struct Settings {
   }
 };
 double g_startLatency = 0.011; // panel latency SteamVR was told at start. It reads it once, so later changes are made by shifting the time of the poses
+std::atomic<double> g_ring{0}, g_ringEnd{-9}; // size the slider in SteamVR's settings stands at, and until when the green ring shows it in the headset
 std::atomic<double> g_maskTool{-9}; std::atomic<bool> g_maskChanged{false}; // when the "adjust hidden area" window last asked; its value is not in the settings file yet
 std::mutex g_cfgLock; Settings g_cfg; // copied out under the lock by every user
 Settings cfg() { std::lock_guard l(g_cfgLock); return g_cfg; }
@@ -173,6 +174,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   void *GetComponent(const char *n) override { return !strcmp(n, vr::IVRDisplayComponent::Version) ? static_cast<vr::IVRDisplayComponent *>(this) : nullptr; }
   void DebugRequest(const char *q, char *b, uint32_t n) override { // the "adjust hidden area" window: "hidden_area" asks for the size, "hidden_area 112.5" sets it
     if (n) b[0] = 0;
+    if (q && !strcmp(q, "hidden_ring")) { const double now = nowSeconds(); if (now < g_ringEnd && now - g_maskTool > 1) snprintf(b, n, "%.2f", g_ring * 100); return; } // the ring alone, ends with an empty answer or when the window opens
     if (q && !strncmp(q, "hidden_area", 11)) { g_maskTool = nowSeconds(); if (q[11] == ' ') setMask(atof(q + 12) / 100); snprintf(b, n, "%.2f", cfg().mask * 100); }
   }
   vr::DriverPose_t GetPose() override { std::lock_guard l(lock); return last; }
@@ -657,6 +659,14 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     logf("saved %s", v.c_str());
   }
 #ifdef _WIN32
+  double ringSeen_ = -1, nextRing_ = 0; HANDLE ring_ = nullptr;
+  void sliderRing(double now) { // games read the size only when they start and the void never does, so while the slider in SteamVR's settings moves a green ring shows it. n3ldp_hidden.exe draws it and ends 3 s later
+    static const PageRow &r = *std::find_if(kPage, kPage + kPageRows, [](const PageRow &x) { return !strcmp(x.key, "hiddenArea"); }); double v; if (!g_settings || !pageThere_ || !pageRead(r, v)) return;
+    const bool first = ringSeen_ < 0; if (pageSame(v, ringSeen_)) return; ringSeen_ = v; if (first || now - g_maskTool < 1) return; // the window has its own ring
+    g_ring = pageIni(r, v) / 100; g_ringEnd = now + 3; if (ring_ && WaitForSingleObject(ring_, 0) == WAIT_TIMEOUT) return; if (ring_) CloseHandle(ring_), ring_ = nullptr; if (g_ring <= 0) return;
+    std::wstring exe = (home() / "bin" / "win64" / "n3ldp_hidden.exe").wstring(), line = L"\"" + exe + L"\" --ring"; STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi{};
+    if (CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) CloseHandle(pi.hThread), ring_ = pi.hProcess; else logf("the ring for the hidden area did not start (%lu)", GetLastError());
+  }
   PictureShare share_; PictureValues shared_; bool sharedOnce_ = false; double nextPicture_ = 0;
   void sharePicture() { // also while a slider is still moving
     if (!share_.open(true)) return; Config c; for (const char *k : {"pictureControls", "sharpness", "brightness", "contrast", "saturation", "vibrance"}) if (auto i = raw_.kv.find(k); i != raw_.kv.end()) c.kv[k] = i->second;
@@ -750,6 +760,7 @@ public:
     if (now > nextCheck_) { nextCheck_ = now + 1; if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); repairFov(); }
     if (now > nextPage_) { nextPage_ = now + 0.25; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyPads(); }
 #ifdef _WIN32
+    if (now > nextRing_) nextRing_ = now + 0.02, sliderRing(now);
     if (now > nextPicture_ && cfg().picture) nextPicture_ = now + 0.02, sharePicture();
 #endif
     double m = cfg().mask; if (m != mask_) mask_ = m, maskAt_ = now; // SteamVR gets the mesh once the size has rested for a moment

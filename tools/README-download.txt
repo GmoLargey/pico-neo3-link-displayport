@@ -37,6 +37,9 @@ IMPORTANT
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
 
+NEW IN BETA 10
+  - Move the "Hidden area" slider in SteamVR's settings and a green ring shows the size in the headset.
+
 NEW IN BETA 9
   - Half the picture no longer goes black when SteamVR starts with "Hidden area" switched on.
   - Game windows and recordings on the PC shake less while your head is still or turns slowly.
