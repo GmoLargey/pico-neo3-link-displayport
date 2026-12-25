@@ -17,7 +17,7 @@
 | **Your thumb in games** | does not follow your touch | on the stick, button or thumb rest you touch |
 | **Refresh rate and resolution** | PICO Link, files to edit | in one window |
 
-**New in beta 8:** controllers and hands line up in games, your thumb goes where you touch, steadier tracking while the controllers vibrate, and a new PC window. [All changes](../../releases/tag/v1.0.0-beta.8)
+**New in beta 8:** controllers and hands line up in games, your thumb goes where you touch, steadier tracking while the controllers vibrate, a trigger that no longer cuts through the controller model, and a new PC window. [All changes](../../releases/tag/v1.0.0-beta.8)
 
 ## What you need
 

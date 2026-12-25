@@ -45,16 +45,29 @@ def poly(q, P): # distance to a polygon
         a, b = P[i - 1], P[i]; e = (b[0] - a[0], b[1] - a[1]); w = (q[0] - a[0], q[1] - a[1]); t = min(1, max(0, (w[0] * e[0] + w[1] * e[1]) / (e[0] ** 2 + e[1] ** 2))); d = min(d, (w[0] - e[0] * t) ** 2 + (w[1] - e[1] * t) ** 2)
         if (a[1] > q[1]) != (b[1] > q[1]) and q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]: s = -s
     return s * math.sqrt(d)
-def trigger(p): # seen from the side, hollowed in front for the finger
-    z, y = p[2], p[1]; d = poly((z, y), [(14, 13), (15.5, 7), (27.5, -11), (35.5, -4.5), (36, 13)]) - 1.6; d = smax(d, 18 - math.hypot(z - 6.8, y + 10.5), 3); w = 12.4 + .12 * (y + 10); return smax(d, abs(p[0] - 4.3) - w, 5)
+PULL, HINGE = 13., (12., 18.) # the trigger turns by this many degrees around y z
+def trigger(p, hollow=True): # seen from the side, hollowed in front for the finger
+    z, y = p[2], p[1]; d = poly((z, y), [(14, 13), (15.5, 7), (27.5, -11), (35.5, -4.5), (36, 13)]) - 1.6; w = 12.4 + .12 * (y + 10)
+    if hollow: d = smax(d, 18 - math.hypot(z - 6.8, y + 10.5), 3)
+    return smax(d, abs(p[0] - 4.3) - w, 5)
+def pulled(p, k): a = math.radians(PULL * k); y, z = p[1] - HINGE[0], p[2] - HINGE[1]; return (p[0], HINGE[0] + y * math.cos(a) - z * math.sin(a), HINGE[1] + y * math.sin(a) + z * math.cos(a)) # where this place was before the pull
+def way(p): # everything the trigger passes on its way, and the hollow in front of it
+    if not (-14 < p[0] < 23 and -18 < p[1] < 20 and 6 < p[2] < 48): return 9.
+    a, b, c = (trigger(pulled(p, k), False) for k in (0, .5, 1)); return smin(smin(a, b, 1.5), c, 1.5)
+GAP = .8
 def body(p): return smin(smax(smin(head(p), handle(p), 9), dot(M, p) - PLATE + .4, 2.6), slab(p), 6)
+def shell(p): return smax(body(p), GAP - way(p), 3.2) # with the opening the trigger moves in
 A, B = (62.5, 9.5), (75.5, 22.) # the grip button on the side of the handle, from z y to z y
 def side(p):
     w = (p[2] - A[0], p[1] - A[1]); e = (B[0] - A[0], B[1] - A[1]); t = min(1, max(0, (w[0] * e[0] + w[1] * e[1]) / (e[0] ** 2 + e[1] ** 2))); s = math.hypot(w[0] - e[0] * t, w[1] - e[1] * t) - 7.4; h = smin(handle(p), head(p), 9); return max(smax(s, h - 2.8, 3), -h - 2.5, p[0] - 6)
 
 # --- from the shape to triangles: one point per cell on the border, pulled onto the surface
-def mesh(f, lo, hi, cell=CELL):
-    n = [int((b - a) / cell) + 2 for a, b in zip(lo, hi)]; at = lambda i, j, k: (lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell); g = [[[f(at(i, j, k)) for k in range(n[2])] for j in range(n[1])] for i in range(n[0])]; ids, V, F = {}, [], []
+def steps(a, b, cell, fine): # places along one direction, closer together between fine[0] and fine[1]
+    o = [a]
+    while o[-1] < b + cell: o.append(o[-1] + (fine[2] if fine and fine[0] <= o[-1] < fine[1] else cell))
+    return o
+def mesh(f, lo, hi, cell=CELL, fine=(None,) * 3):
+    G = [steps(a, b, cell, c) for a, b, c in zip(lo, hi, fine)]; n = [len(a) for a in G]; at = lambda i, j, k: (G[0][i], G[1][j], G[2][k]); g = [[[f(at(i, j, k)) for k in range(n[2])] for j in range(n[1])] for i in range(n[0])]; ids, V, F = {}, [], []
     def grad(p, e=.05): return ((f(add(p, (e, 0, 0))) - f(add(p, (-e, 0, 0)))) / (2 * e), (f(add(p, (0, e, 0))) - f(add(p, (0, -e, 0)))) / (2 * e), (f(add(p, (0, 0, e))) - f(add(p, (0, 0, -e)))) / (2 * e))
     C = [(a, b, c) for a in (0, 1) for b in (0, 1) for c in (0, 1)]; E = [(a, b) for a in C for b in C if sum(b) - sum(a) == 1 and all(y >= x for x, y in zip(a, b))]
     for i in range(n[0] - 1):
@@ -65,7 +78,7 @@ def mesh(f, lo, hi, cell=CELL):
                 s, c = (0, 0, 0), 0
                 for a, b in E:
                     if (v[a] < 0) != (v[b] < 0): t = v[a] / (v[a] - v[b]); s = add(s, tuple(x + (y - x) * t for x, y in zip(a, b))); c += 1
-                p = o = add(at(i, j, k), s, cell / c)
+                p = o = tuple(G[a][q] + s[a] / c * (G[a][q + 1] - G[a][q]) for a, q in enumerate((i, j, k)))
                 for _ in range(3): d = grad(p); p = add(p, d, -f(p) / max(dot(d, d), .05))
                 if math.dist(p, o) > 1.6 * cell: p = o
                 ids[i, j, k] = len(V); V.append((p, unit(grad(p, .3))))
@@ -119,8 +132,8 @@ def key(c, r, h): return turned(c, [(r + .5, -1.5), (r + .5, -1.5), (r + .2, h -
 STICK = on(15.2, 25.1); KEYS = dict(a=on(1.1, 36.2), b=on(-4.6, 24.8), menu=on(16.2, 39.6), system=on(7.0, 47.7)); REST = on(-14.4, 35.6)
 def parts():
     P = {}
-    V, F = mesh(body, (-32, -12, -20), (38, 46, 140)); P['body'] = [(V, F, 'body', None), ring() + ('ring', None)]
-    P['body'] += [turned(MID, [(25.9, -.5), (25.9, -.5), (25.8, .45), (25.8, .45), (25.2, .6), (0, .6)], 48) + ('plate', None), turned(MID, [(26.5, .2), (26.4, .75), (26.1, .85), (25.7, .75), (25.6, .3)], 64) + ('accent', None), turned(MID, [(26.8, -6), (27.7, -4), (28.0, -2), (27.9, -.6), (27.4, .3), (26.7, .6), (26.3, .3)], 64) + ('ring', None)]
+    V, F = mesh(shell, (-32, -12, -20), (38, 46, 140), fine=((-11, 20, 1.2), (-9, 14, 1.2), (11, 43, 1.2))); P['body'] = [(V, F, 'body', None), ring() + ('ring', None)]
+    P['body'] += [turned(MID, [(25.9, -.5), (25.9, -.5), (25.8, .45), (25.8, .45), (25.2, .6), (0, .6)], 48) + ('plate', None), turned(MID, [(26.5, .2), (26.4, .75), (26.1, .85), (25.7, .75), (25.6, .3)], 64) + ('accent', None), turned(MID, [(24.5, -4.6), (27.4, -4.2), (28.0, -3.6), (28.2, -2), (27.9, -.6), (27.4, .3), (26.7, .6), (26.3, .3)], 64) + ('ring', None)]
     P['body'] += [turned(add(REST, M, .62), [(6.4, 0), (0, 0)]) + ('rest', (REST, 8))]; P['body'] += [turned(add(STICK, M, .6), [(8.6, 0), (8.4, .5), (7.8, .6), (7.4, .1)]) + ('key', None)]
     for n in 'a', 'b': P[n] = [key(add(KEYS[n], M, .6), 4.5, 1.7) + (n, (KEYS[n], 6))]
     for n in 'menu', 'system': P[n] = [key(add(KEYS[n], M, .6), 3.6, .8) + (n, (KEYS[n], 4.8))]
@@ -131,7 +144,7 @@ LIGHT = unit((-.25, .85, .45))
 def spot(c, p, n, flat, m): # where in its field a point takes its colour from: symbols by place, the rest by how much light falls on it, since SteamVR itself draws controllers without any light
     if flat: d = sub(p, flat[0]); return max(-1, min(1, dot(d, RIGHT) * m / flat[1])), max(-1, min(1, dot(d, AWAY) / flat[1])) # the right way round on both hands
     l = .5 + .5 * dot(n, LIGHT); l = .12 + .62 * l * l + .20 * max(0, dot(n, unit((.8, .1, .5)))) ** 3 + .35 * max(0, dot(n, unit((-.15, .75, .65)))) ** 18
-    if c == 'body': l *= min(1, max(.45, .55 + .02 * abs(p[2] - 6)) if p[2] < 28 and p[1] < 17 else 1) # darker where ring, trigger and head meet
+    if c == 'body': l *= min(1, max(.45, .55 + .02 * abs(p[2] - 6)) if p[2] < 28 and p[1] < 17 else 1) * min(1, max(.12, .12 + .55 * (way(p) - GAP - .1))) # darker where ring, trigger and head meet, dark in the trigger's opening
     return 0, max(-1, min(1, 2 * l - 1))
 # Games hold things the way a hand holds a Touch controller: they know its handle's place from the tracked point. So the model's zero point is moved until our handle, grip button and trigger lie where Touch has them (src/tests/grip_match.py). driver.cpp turns the pose the other way (kTouchTurn, kTouchMove), so the drawing stays with the real controller.
 TURN, MOVE = math.radians(-11), (-6.5, -40., 25.) # right hand, mm
@@ -170,7 +183,7 @@ if __name__ == '__main__':
         still = lambda o, r: dict(component_local=dict(origin=o, rotate_xyz=r)); down = [round(-x * k, 4) for x, k in zip(M, (m, 1, 1))]; push = lambda path, b, k, mm: dict(filename=k + '.obj', motion=dict(type='translate', pressed_path='/input/%s/click' % path, controller_button=b, value_mapping=[0.0, mm], axis=down), component_local=dict(origin=r3(KEYS[k], m), rotate_xyz=[0.0, 0.0, 0.0]))
         j = dict(components=dict(body=dict(filename='body.obj', component_local=dict(origin=[0.0, 0.0, 0.0], rotate_xyz=[0.0, 0.0, 0.0])), button_a=push('a' if m > 0 else 'x', 2, 'a', .0012), button_b=push('b' if m > 0 else 'y', 1, 'b', .0012), button=push('application_menu', 1, 'menu', .0006), sys_button=push('system', 0, 'system', .0006),
             joystick=dict(filename='stick.obj', motion=dict(type='joystick', controller_axis=0, component_path='/input/joystick', center=r3(STICK, m), rotate_xyz=[0.0, 0.0, 0.0], joystick_rotation_x=[14, -14], joystick_rotation_y=[14, -14], press_translate=[round(x * .0012, 6) for x in down]), component_local=dict(origin=r3(STICK, m), rotate_xyz=[0.0, 0.0, 0.0])),
-            trigger=dict(filename='trigger.obj', motion=dict(type='rotate', controller_axis=1, controller_axis_component=0, trigger_path='/input/trigger', value_mapping=[0.0, -13.0], pivot=[0.0, .012, .018], axis=[1.0, 0.0, 0.0]), component_local=dict(origin=[.0043 * m, -.005, .022], rotate_xyz=[0.0, 0.0, 0.0])),
+            trigger=dict(filename='trigger.obj', motion=dict(type='rotate', controller_axis=1, controller_axis_component=0, trigger_path='/input/trigger', value_mapping=[0.0, -PULL], pivot=[0.0, HINGE[0] / 1e3, HINGE[1] / 1e3], axis=[1.0, 0.0, 0.0]), component_local=dict(origin=[.0043 * m, -.005, .022], rotate_xyz=[0.0, 0.0, 0.0])),
             button_grip=dict(filename='grip.obj', motion=dict(type='translate', trigger_path='/input/grip', controller_axis=2, controller_axis_component=0, value_mapping=[0.0, .0014], axis=[1.0 * m, 0.0, 0.0]), component_local=dict(origin=[-.008 * m, .0155, .069], rotate_xyz=[0.0, 0.0, 0.0])),
             base=still([0.0, -.014, .174], [-.821, -180.0, 0.0]), tip=still([0.0, -.01, -.007], [-21.282, 3.0, 0.0]), front=still([0.0, -.01, -.007], [-55.0, 0.0, 0.0])))
         move_all(j, m); j['components'].update(gdc2015=still([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]), handgrip=still([0.0, .003, .097], [5.037, 0.0, 0.0]), openxr_grip=still([-.007 * m, -.0018, .1019], [20.6, 0.0, 0.0]), openxr_aim=still([-.007 * m, -.0389, .0095], [-39.4, 0.0, 0.0]), openxr_handmodel=still([.0112 * m, -.0018, .1019], [-39.4, 0.0, 0.0])) # as Touch
