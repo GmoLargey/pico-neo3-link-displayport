@@ -158,9 +158,11 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   }
   double maskShown = 0;
   void applyMask(double size) { // games read it when they start, some while they run
+    // Only the hidden part (type 0). If the visible part or its outline is there when SteamVR starts, its compositor cuts the panel's picture to that, as if the
+    // eyes were side by side: ours are above each other, so half of the right eye and all of the left eye stay black. Test: steamvr_test.py . cut mask=110
     if (size == maskShown) return; maskShown = size;
     for (int t = 0; t < 3; t++) for (int e = 0; e < 2; e++) {
-      auto m = hiddenArea(t, size); vr::PropertyWrite_t w{}; w.prop = (vr::Prop)(vr::Prop_DisplayHiddenArea_Start + 2 * t + e); w.unTag = 30;
+      auto m = t ? std::vector<V2>{} : hiddenArea(0, size); vr::PropertyWrite_t w{}; w.prop = (vr::Prop)(vr::Prop_DisplayHiddenArea_Start + 2 * t + e); w.unTag = 30;
       if (m.empty()) w.writeType = 1; else w.pvBuffer = m.data(), w.unBufferSize = (uint32_t)(m.size() * sizeof m[0]); // 1: take it away again
       if (int32_t r = g_props->WritePropertyBatch(c, &w, 1)) logf("SteamVR refused the hidden area mesh (%d)", r);
     }
@@ -345,7 +347,7 @@ public:
   ~Session() { stop(); }
 private:
   std::unique_ptr<Transport> tx_; std::thread reader_, writer_; std::atomic<bool> run_{false}; std::mutex wl_, hl_; std::condition_variable cv_; HapticHand haptic_[2]; int asks_ = 0;
-  HeadPredictor predictor_; FineTurn fine_; ControllerPredictor ctrlPredictor_[2]; FrozenSpeed frozen_[2]; std::atomic<double> buzzUntil_[2]{-9, -9}; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
+  HeadPredictor predictor_; CalmSpeed calm_; FineTurn fine_; ControllerPredictor ctrlPredictor_[2]; FrozenSpeed frozen_[2]; std::atomic<double> buzzUntil_[2]{-9, -9}; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
   std::vector<std::pair<float, float>> pts_; std::vector<bool> have_; size_t left_ = 0;
 
   bool send(const uint8_t *p, size_t n) { std::lock_guard l(wl_); return tx_->write(p, n); }
@@ -495,7 +497,7 @@ private:
     Settings s = cfg(); q.v = velocityAtHead(q, s.sensor); { std::lock_guard l(headLock_); heads_[headNo_++ & 63] = {t, q}; }
     predictor_.push(t, q.w, q.v); double ahead = 0;
     if (s.predictor && s.headPrediction > 0 && len(q.v) < 10 && len(q.w) < 35) { // up to about the middle between what the compositor (20 ms) and a game (30 ms) ask for
-      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead);
+      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead); calm_.push(t, q);
     }
     vr::DriverPose_t p = makePose(q, t - s.poseLatency - now, s.headPrediction, 10, 35); p.poseTimeOffset += ahead; hmd.submit(p); headAt_ = now;
   }

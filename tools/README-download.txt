@@ -37,6 +37,10 @@ IMPORTANT
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
 
+NEW IN BETA 9
+  - Half the picture no longer goes black when SteamVR starts with "Hidden area" switched on.
+  - Game windows and recordings on the PC shake less while your head is still or turns slowly.
+
 UPDATE FROM AN EARLIER BETA
   Close SteamVR and the mirror window, start the new "Neo 3 Link" and press Update for the PC.
   From beta 5 or older, press Update for the headset too.

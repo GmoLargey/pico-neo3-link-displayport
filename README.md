@@ -6,7 +6,7 @@
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
-**[⬇ Download](../../releases/tag/v1.0.0-beta.8)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download](../../releases/tag/v1.0.0-beta.9)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -17,7 +17,7 @@
 | **Your thumb in games** | does not follow your touch | on the stick, button or thumb rest you touch |
 | **Refresh rate and resolution** | PICO Link, files to edit | in one window |
 
-**New in beta 8:** controllers and hands line up in games, your thumb goes where you touch, steadier tracking while the controllers vibrate, a trigger that no longer cuts through the controller model, and a new PC window. [All changes](../../releases/tag/v1.0.0-beta.8)
+**New in beta 9:** the full picture stays when SteamVR starts with **Hidden area** on, and game windows and recordings on your PC shake less while you hold your head still or turn slowly. [All changes](../../releases/tag/v1.0.0-beta.9)
 
 ## What you need
 
@@ -26,14 +26,14 @@
 
 ## Install
 
-1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.8), right-click it and choose **Extract All**.
+1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.9), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.8) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
+**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.9) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
 
 ## Play
 
@@ -96,12 +96,14 @@ The window on your PC has a page for each area. Most settings work at once, also
 | Touch or tracking went back to how it was | PICO Link is still on your PC and put its own driver back. Uninstall it, or close it, then close SteamVR and press **Repair**. |
 | Windows uses the headset as a second monitor | Start SteamVR once. It takes the headset off the desktop again. |
 | It stays a monitor, or SteamVR says error 306 | Close SteamVR and press **Install again** under "This PC". |
+| A recording shakes more than the picture in the headset | Update to beta 9, which halves it while your head is still. The rest is normal: the PC shows what the game drew, the headset corrects it once more. |
 | Hands or lasers shake while the controllers vibrate | In SteamVR's **Settings > Neo 3 Link**, make **Vibration length** shorter. |
 | Hands sit wrong in games where you set your own offsets with PICO Link | Set those offsets back in the game, or put `gameGrip = 1` in the settings file. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
 | A game doesn't start in the headset | Check **OpenXR runtime** on the **System** page. |
 | The picture or controllers feel wrong after changing settings | Press **Reset to defaults**. |
 | SteamVR's **Field of View** slider for a game does nothing | That is a fault in SteamVR, with every headset. This driver works around it while it runs. |
+| Half of the right eye and the whole left eye are black | This happened up to beta 8 with **Hidden area** on. Install the newest version, or move the slider to the right and restart SteamVR. |
 | Black corners in a game | On the **Picture** page press **Adjust** next to **Hidden area** and move the slider to the right. |
 
 Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` from `C:\Program Files (x86)\Steam\logs\vrserver.txt`. The rest of that file contains your Windows user name.
