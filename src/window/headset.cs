@@ -58,7 +58,7 @@ static class Headset {
 
 static class Pc {
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey"; // who made this release: put your own name here if you publish a changed version
-  public const string Version = "1.0.0-beta.10", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
+  public const string Version = "1.0.0-beta.11", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
   static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
   static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName, Here = Path.GetDirectoryName(Exe);
@@ -114,8 +114,9 @@ static class Pc {
     var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c \"" + one(64) + " && " + one(32) + "\"") { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }; if (!own) i.Verb = "runas"; using (var p = Process.Start(i)) p.WaitForExit(20000);
   }
   public static void Reset() { // the settings files as they come with this version; the old ones stay next to them
-    foreach (var n in new[] { "n3ldp.ini", "distortion.ini" }) { string f = Path.Combine(Target, n), d = Path.Combine(Files, "pc", "n3ldp", n); if (File.Exists(f)) File.Copy(f, Path.Combine(Target, Path.GetFileNameWithoutExtension(n) + ".before-reset.ini"), true); File.WriteAllBytes(f, File.ReadAllBytes(d)); }
+    foreach (var n in new[] { "n3ldp.ini", "distortion.ini" }) { string f = Path.Combine(Target, n), d = Path.Combine(Files, "pc", "n3ldp", n); if (File.Exists(f)) File.Copy(f, Path.Combine(Target, Path.GetFileNameWithoutExtension(n) + ".before-reset.ini"), true); Patient(() => File.WriteAllBytes(f, File.ReadAllBytes(d))); }
   }
+  static void Patient(Action a) { for (int i = 0; ; i++) try { a(); return; } catch (IOException) { if (i == 20) throw; System.Threading.Thread.Sleep(50); } } // another program may just be reading the file
   static bool Equal(string a, string b) { try { return File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b)); } catch (Exception) { return false; } }
   public static bool Installed { get { return File.Exists(Tool("driver_n3ldp.dll")) && Registered; } }
   public static bool Current { get { return new[] { "driver_n3ldp.dll", "n3ldp_mirror.exe", "n3ldp_hidden.exe" }.All(f => Equal(Tool(f), Path.Combine(Files, "pc", "n3ldp", "bin", "win64", f))); } }

@@ -6,7 +6,7 @@
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
-**[⬇ Download](../../releases/tag/v1.0.0-beta.10)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download](../../releases/tag/v1.0.0-beta.11)** · [Install](#install) · [Play](#play) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -17,7 +17,7 @@
 | **Your thumb in games** | does not follow your touch | on the stick, button or thumb rest you touch |
 | **Refresh rate and resolution** | PICO Link, files to edit | in one window |
 
-**New in beta 10:** move the **Hidden area** slider in SteamVR's own settings and a green ring shows the size in the headset. Since beta 9, the picture also stays whole when SteamVR starts with it on, and recordings shake less. [All changes](../../releases/tag/v1.0.0-beta.10)
+**New in beta 11:** the picture in the headset is steady again. In beta 9 and 10 it trembled slightly while your head was still, so please update. [All changes](../../releases/tag/v1.0.0-beta.11)
 
 ## What you need
 
@@ -26,14 +26,14 @@
 
 ## Install
 
-1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.10), right-click it and choose **Extract All**.
+1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.11), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.10) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
+**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.11) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
 
 ## Play
 
@@ -96,7 +96,7 @@ The window on your PC has a page for each area. Most settings work at once, also
 | Touch or tracking went back to how it was | PICO Link is still on your PC and put its own driver back. Uninstall it, or close it, then close SteamVR and press **Repair**. |
 | Windows uses the headset as a second monitor | Start SteamVR once. It takes the headset off the desktop again. |
 | It stays a monitor, or SteamVR says error 306 | Close SteamVR and press **Install again** under "This PC". |
-| A recording shakes more than the picture in the headset | Update to beta 9 or newer, which halves it while your head is still. The rest is normal: the PC shows what the game drew, the headset corrects it once more. |
+| A recording shakes more than the picture in the headset | That's normal: the PC shows what the game drew, and the headset corrects it once more. For recording only, set `calmRecordings = 1` in the settings file. The headset's picture then trembles a little. |
 | Hands or lasers shake while the controllers vibrate | In SteamVR's **Settings > Neo 3 Link**, make **Vibration length** shorter. |
 | Hands sit wrong in games where you set your own offsets with PICO Link | Set those offsets back in the game, or put `gameGrip = 1` in the settings file. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
