@@ -87,6 +87,21 @@ inline const double kTouchTurn = -11 * 3.14159265358979 / 180; inline constexpr 
 inline void holdLikeTouch(Q &rot, V3 &offset, double m) { Q g{std::cos(kTouchTurn / 2), std::sin(kTouchTurn / 2), 0, 0}; rot = rot * conj(g); offset = rotate(g, offset) - V3{kTouchMove.x * m, kTouchMove.y, kTouchMove.z}; }
 
 struct Keys { uint8_t buttons = 0, touch = 0; float x = 0, y = 0, trigger = 0, grip = 0; };
+// PICO's boundary as at most `most` straight walls, corners first (Douglas-Peucker on a closed line). `off`: how far a left out point lies from its wall, in metres
+inline std::vector<std::pair<float, float>> fewerWalls(const std::vector<std::pair<float, float>> &p, size_t most, float *off = nullptr) {
+  if (off) *off = 0; const size_t n = p.size(); if (n <= most || most < 3) return p;
+  std::vector<size_t> keep{0}; { size_t f = 0; float b = -1; for (size_t i = 0; i < n; i++) if (float d = std::hypot(p[i].first - p[0].first, p[i].second - p[0].second); d > b) b = d, f = i; if (!f) return p; keep.push_back(f); }
+  for (;;) { // the point farthest from its wall becomes a corner
+    size_t at = 0, who = 0; float worst = -1;
+    for (size_t k = 0; k < keep.size(); k++) {
+      const size_t a = keep[k], b = k + 1 < keep.size() ? keep[k + 1] : n; const auto &A = p[a], &B = p[b % n]; const float x = B.first - A.first, y = B.second - A.second, l = x * x + y * y;
+      for (size_t i = a + 1; i < b; i++) { float u = p[i].first - A.first, v = p[i].second - A.second, t = l > 0 ? std::clamp((u * x + v * y) / l, 0.f, 1.f) : 0; if (float d = std::hypot(u - t * x, v - t * y); d > worst) worst = d, at = k, who = i; }
+    }
+    if (worst < .01f || keep.size() >= most) { if (off) *off = std::max(worst, 0.f); break; }
+    keep.insert(keep.begin() + at + 1, who);
+  }
+  std::vector<std::pair<float, float>> q; for (size_t i : keep) q.push_back(p[i]); return q;
+}
 inline float stick(uint8_t v, float dead) { // 0..255, centre 128; radial shape is left to SteamVR
   float f = std::clamp((v - 128) / 127.f, -1.f, 1.f); return std::fabs(f) < dead ? 0.f : f;
 }

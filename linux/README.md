@@ -3,11 +3,11 @@
 The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for SteamVR on Linux. PICO Link isn't needed.
 
 > ## 🐉 Here be dragons
-> **This has run once on my Steam Deck, and that's it.** That one session went well: SteamOS 3.9, SteamVR and Beat Saber at 90 Hz, with tracking, buttons and vibration.
+> **This has only run on my Steam Deck so far** (SteamOS 3.9, 90 Hz). Picture, tracking, buttons, vibration, settings and boundary work.
 >
-> A second try, at 72 Hz with SteamVR's smoothing switched on, distorted the picture badly. The download has fixes for that, but they haven't been on a real Deck yet. Expect problems, and please [report](https://github.com/GmoLargey/pico-neo3-link-displayport/issues) what happens on yours.
+> **Known issue:** the world may start to wobble when you move your head, mostly after starting a game. **Restart SteamVR** and it's gone, see below. Expect problems, and please [report](https://github.com/GmoLargey/pico-neo3-link-displayport/issues) what happens on yours.
 
-**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview2)**
+**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview6)**
 
 ## What you need
 
@@ -15,7 +15,8 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 - A Wayland desktop that lends displays to VR, such as KDE Plasma, and glibc 2.38 or newer (Ubuntu 24.04, SteamOS 3.9)
 - **SteamVR**, started once and closed again, and `python3`
 - The headset's cable with both plugs, DisplayPort and USB
-- For touch: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.14), see "Without USB debugging" there
+- On a Steam Deck, a DisplayPort adapter or dock **with its own power connected**. Without it, my headset kept losing the picture when a game started.
+- For touch without root, hand tracking and body trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.14), see "Without USB debugging" there
 
 ## Start
 
@@ -36,14 +37,27 @@ It asks for your password, because only an administrator can mark the display as
 | `bash start.sh smooth` | Starts with SteamVR's smoothing of late frames. **It distorted the picture on the Steam Deck.** |
 | `bash start.sh remove` | Takes everything away and puts SteamVR's settings back. |
 
+**Updating?** Run `bash start.sh` in the new folder. Your settings are kept, and controller positions you never changed move to the new ones.
+
 Change settings in SteamVR under **Settings > Neo 3 Link**, or in `~/.local/share/n3ldp/n3ldp.ini`. `renderScale` is the resolution: 0.8 suits a Steam Deck, 1.5 a gaming PC.
+
+**On a Steam Deck,** SteamVR itself already takes more than half of the graphics chip's time for each frame. If games stutter, lower `renderScale` first, then try 72 Hz. The script also picks SteamVR's old still background and a sparse boundary grid, unless you've chosen others.
+
+## Known issue: the world wobbles when you move your head
+
+SteamVR for Linux gives up its exact picture timing after a few late pictures in a row, and only a restart brings it back. It mostly happens while SteamVR or a game is starting, and the terminal tells you when it does.
+
+- **To fix it, restart SteamVR.** Changing settings back doesn't help.
+- **Changed the hidden area?** Restart all of SteamVR, not only the game.
 
 ## Known limits
 
-- The window, mirror and hidden area tools are for Windows only.
+- For Windows only: the settings window, mirror window, sharpness and colours, the green ring for the hidden area, automatic sound and automatic start.
+- Your boundary from the headset is passed on at every start, not saved in SteamVR.
 - Change the refresh rate only with `start.sh`. If you changed it another way and the picture stays black, restart the computer.
 
 ## Something wrong?
 
 - **STOPPED:** the reason is on the same line.
+- **The picture goes and the headset shows a DisplayPort error:** it no longer sees the DisplayPort signal. Give the adapter or dock its own power, push in both plugs, or try another adapter. Then plug the cable in again and start DisplayPort mode.
 - **Anything else:** open an issue and attach the `logs` folder. Your user name, Steam ID and the headset's serial number are taken out of the SteamVR logs, but look through them first.

@@ -760,7 +760,12 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     return (k = t.rfind("\"time\"", a)) != std::string::npos && t.compare(std::min(t.size(), t.find('"', t.find(':', k)) + 1), strlen(kFresh), kFresh) == 0 ? FreshRoom : OwnRoom;
   }
   static std::string roomEntry(const std::vector<std::pair<float, float>> &p, double play) {
-    std::ostringstream j; j.precision(4); j << std::fixed << "{\"collision_bounds\":["; size_t step = p.size() / 128 + 1; std::vector<std::pair<float, float>> q; for (size_t i = 0; i < p.size(); i += step) q.push_back(p[i]);
+    std::ostringstream j; j.precision(4); j << std::fixed << "{\"collision_bounds\":["; 
+#ifdef _WIN32
+    const auto q = fewerWalls(p, 128);
+#else
+    const auto q = fewerWalls(p, 24); // SteamVR draws every wall's lines on their own, which a Steam Deck feels
+#endif
     for (size_t i = 0; i < q.size(); i++) {
       auto &a = q[i], &b = q[(i + 1) % q.size()];
       j << (i ? "," : "") << "[[" << a.first << ",0," << a.second << "],[" << a.first << ",2.43," << a.second << "],[" << b.first << ",2.43," << b.second << "],[" << b.first << ",0," << b.second << "]]";

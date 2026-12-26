@@ -60,28 +60,7 @@ NEW IN BETA 14
     for the headset as "Neo 3 Link Auto-Start". It also waits a little longer, until the display is ready,
     and starts SteamVR again if it hangs while starting.
 
-NEW IN BETA 13
-  - A more natural view: your eyes sit 38 mm further back in the virtual world, so close things should stay in
-    place better when you nod or look around. Everything looks 38 mm further away than before.
-    To change it, use "Eye depth" on the "Advanced" page, also while you play. 0 is the view of beta 12.
-
-NEW IN BETA 12
-  - New mirror window: a steady picture of your game for the monitor, videos and OBS. It can keep the horizon
-    straight, record wide, square or tall with game and microphone sound, take photos and show the frame time.
-    Open it on the "Picture" page. Examples are in the guide.
-  - The headset picture no longer gets blurry while a program shows the right eye.
-  - "Neo 3 Link" tells you when a new version is out.
-  - Left and right controller icons in SteamVR are the right way round.
-  - The installer no longer stops at its last step when a file is still in use.
-
-NEW IN BETA 11
-  - The picture in the headset is steady again. In beta 9 and 10 it trembled slightly while your head was still.
-
-NEW IN BETA 10
-  - Move the "Hidden area" slider in SteamVR's settings and a green ring shows the size in the headset.
-
-NEW IN BETA 9
-  - Half the picture no longer goes black when SteamVR starts with "Hidden area" switched on.
+  What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 
 UPDATE FROM AN EARLIER BETA
   "Neo 3 Link" tells you when a new version is out. You can also press "Check for updates" at the bottom left.

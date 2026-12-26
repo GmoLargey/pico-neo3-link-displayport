@@ -117,7 +117,7 @@ Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` fr
 - **Rooted headset:** choose **Grant** when Magisk asks. Touch then goes through the cable instead of Wi-Fi.
 - **Privacy:** the app sends touch, button, hand and position data to your PC over your home network, unencrypted. Nothing goes to the internet, except that the PC window asks GitHub for new versions. You can switch that off.
 - **Tested with:** one rooted headset and one without root, Windows 11, RTX 3080 Ti. AMD cards are untested. The Neo 3 Pro and Business Streaming aren't supported.
-- **Linux:** there's an experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has run once on my Steam Deck.
+- **Linux:** there's an experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has only run on my Steam Deck.
 - **Source:** [`src`](src), built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs).
 
 **Like it?** You can support my work on [Ko-fi](https://ko-fi.com/virtuallyreal) or [GitHub Sponsors](https://github.com/sponsors/GmoLargey).
