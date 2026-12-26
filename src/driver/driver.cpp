@@ -46,10 +46,10 @@ constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
   bool tune, predictor, ctrlPredictor, calmRecordings; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask, eyeDepth /* how far the eyes are behind the point the head's position is for */;
-  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, buzzFix, sound, pads, picture, hands, handPads; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
+  V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, buzzFix, sound, pads, picture, hands, handPads, desktop; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
-    s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0;
+    s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0; s.desktop = c.num("desktopAtStart", 0) != 0;
     for (int h = 0; h < 2; h++) for (int f = 0; f < 2; f++) s.palm[h][f] = gesture(c, f ? h ? "gestureRightPalmMiddle" : "gestureLeftPalmMiddle" : h ? "gestureRightPalm" : "gestureLeftPalm", h && !f ? "menu" : "none", {"none", "menu", "recenter", "screenshot", "mute"});
     const char *point[] = {"gesturePinch", "gesturePinchMiddle", "gestureFist"}; for (int f = 0; f < 3; f++) s.point[f] = gesture(c, point[f], f ? "none" : "click", {"none", "click", "rightclick"});
     s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000; s.calmRecordings = c.num("calmRecordings", 0) != 0;
@@ -86,8 +86,13 @@ void setS(uint64_t c, vr::Prop p, const std::string &v) {
 }
 void setMask(double v) { std::lock_guard l(g_cfgLock); v = v <= 0 || v >= kMaskOff ? 0 : std::max(v, kMaskMin); if (v != g_cfg.mask) g_cfg.mask = v, g_maskChanged = true; } // at either end the stick no longer changes anything: nothing to save
 
+// PICO's zero point is on the floor, other headsets have theirs at the head, and SteamVR's own room programs start 1.6 m below it. So it is moved up.
+// The user's floor height is added here, for every device alike: it moves at once and SteamVR's room file is not touched.
+std::atomic<double> g_floor{0};
+constexpr double kZero = 1.6; constexpr uint64_t kUniverse = 0x4E334C; // "N3L"
+
 vr::DriverPose_t blankPose(bool connected) {
-  vr::DriverPose_t p{}; p.qWorldFromDriverRotation.w = p.qDriverFromHeadRotation.w = p.qRotation.w = 1;
+  vr::DriverPose_t p{}; p.qWorldFromDriverRotation.w = p.qDriverFromHeadRotation.w = p.qRotation.w = 1; p.vecWorldFromDriverTranslation[1] = -kZero - g_floor.load(std::memory_order_relaxed);
   p.result = connected ? vr::TrackingResult_Running_OutOfRange : vr::TrackingResult_Running_OK; p.deviceIsConnected = connected; return p;
 }
 // scale: how much of the reported velocity SteamVR may use to predict ahead
@@ -130,7 +135,8 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     setF(c, vr::Prop_UserHeadToEyeDepthMeters, 0); { double real = s.window ? 0 : displayRate(); setF(c, vr::Prop_DisplayFrequency, (float)(real ? real : s.frequency)); logf(real ? "the headset's display runs at %.2f Hz" : "refresh rate of the headset's display unknown, using %.0f Hz from the settings", real ? real : s.frequency); }
     setF(c, vr::Prop_SecondsFromVsyncToPhotons, (float)s.vsyncToPhotons);
     if (!boundaryFile.empty()) setS(c, vr::Prop_DriverProvidedChaperonePath, boundaryFile); // SteamVR reads it when the universe is set
-    setU(c, vr::Prop_CurrentUniverseId, 12); // the universe PICO's driver uses, so an existing room setup still applies
+    // Not told: Prop_SupportsInHMDRoomSetup. Its Playspace Setup is drawn blind, and its floor setting cannot be had without it. See floorHeightCm and newBoundary
+    setU(c, vr::Prop_CurrentUniverseId, kUniverse); // not the 12 of PICO's driver: its rooms have the zero point on the floor
     if (s.window) setB(c, vr::Prop_DisplayDebugMode, true); // tests: without it the compositor paints a desktop window red
     else setI(c, vr::Prop_EdidVendorID, 0x3241); // how the compositor finds the panel for direct mode
 #ifndef _WIN32
@@ -351,7 +357,7 @@ public:
 private:
   std::unique_ptr<Transport> tx_; std::thread reader_, writer_; std::atomic<bool> run_{false}; std::mutex wl_, hl_; std::condition_variable cv_; HapticHand haptic_[2]; int asks_ = 0;
   HeadPredictor predictor_; CalmSpeed calm_; FineTurn fine_; ControllerPredictor ctrlPredictor_[2]; FrozenSpeed frozen_[2]; std::atomic<double> buzzUntil_[2]{-9, -9}; LinkClock clock_; double xHead_ = -1, xCtrl_ = -1, headAt_ = 0, ctrlAt_[2] = {0, 0}; double openedAt_ = 0;
-  std::vector<std::pair<float, float>> pts_; std::vector<bool> have_; size_t left_ = 0;
+  std::vector<std::pair<float, float>> pts_; std::vector<bool> have_; size_t left_ = 0; bool emptyKnown_ = false;
 
   bool send(const uint8_t *p, size_t n) { std::lock_guard l(wl_); return tx_->write(p, n); }
   // See n3l_buzz for why requests go out twice and pulses until they are confirmed.
@@ -455,7 +461,7 @@ private:
         { std::lock_guard l(wl_); open = tx_->open(); }
         if (!open && !told) if (auto *h = dynamic_cast<HidTransport *>(tx_.get()); h && h->denied) told = true, logf("the headset is there but may not be opened: the rule for /dev/hidraw is missing, run the installer again");
         if (!open) { idle(nowSeconds()); Sleep(250); continue; }
-        logf("headset link opened"); openedAt_ = nowSeconds(); stage = asked = 0; buzzKnown_ = false; buzzPlayed_ = -1; pts_.clear(); have_.clear(); left_ = 0; haveHead = false; at = lastData = nowSeconds();
+        logf("headset link opened"); openedAt_ = nowSeconds(); stage = asked = 0; buzzKnown_ = false; buzzPlayed_ = -1; emptyKnown_ = false; pts_.clear(); have_.clear(); left_ = 0; haveHead = false; at = lastData = nowSeconds();
         request(0); // ask for lens calibration and boundary, as PICO's driver does
       }
       int r = tx_->read(p, 20); double now = nowSeconds();
@@ -463,8 +469,8 @@ private:
       if (r > 0) { int type = p[1] >> 5; if (packet(p, type, now)) haveHead = true, lastData = now; if (type == N3L_T_BOUNDARY && stage == 0 && left_ == 0 && !have_.empty()) at = -1e9; }
       if (stage == 0 && now - at > 2.0 && !helperFresh(now)) { request(1); stage = 1; at = lastData = now; } // start PICO's own stream: right after the boundary, or after 2 s without one. Not while the helper delivers: both together fill the USB link and controller poses arrive up to 0.2 s late
       // The helper may have caught the request for the boundary, or PICO's service was not ready: ask again a few times.
-      if (stage == 0 && helperFresh(now) && !have_.empty() && left_ == 0) asked = 5;
-      if (stage == 0 && helperFresh(now) && asked < 5 && now - at > 2.0) { asked++; at = now; request(0); }
+      if (stage == 0 && helperFresh(now) && !have_.empty() && left_ == 0) asked = 99;
+      if (stage == 0 && helperFresh(now) && asked < 35 && now - at > (asked < 5 ? 2.0 : 10.0)) { asked++; at = now; request(0); }
       if (stage == 1 && now - lastData > 3.0) { if (haveHead) logf("no tracking data, asking again"); haveHead = false; request(0); stage = 0; at = now; pts_.clear(); have_.clear(); left_ = 0; }
       idle(now);
     }
@@ -573,8 +579,8 @@ private:
       gotAxis = true; return false;
     }
     case N3L_T_BOUNDARY: {
-      size_t n = p[2] << 8 | p[3], at = p[4] << 8 | p[5]; if (n == 0 || n > 4096) return false;
-      if (have_.size() != n) { have_.assign(n, false); pts_.assign(n, {}); left_ = n; }
+      size_t n = p[2] << 8 | p[3], at = p[4] << 8 | p[5]; if (n == 0 && !emptyKnown_) emptyKnown_ = true, logf("PICO's service has no boundary to send"); if (n == 0 || n > 4096) return false;
+      if (have_.size() != n || (left_ == 0 && at == 0)) { have_.assign(n, false); pts_.assign(n, {}); left_ = n; }
       for (size_t i = 0; i < 7 && at + i < n; i++) if (!have_[at + i]) { memcpy(&pts_[at + i].first, p + 6 + 8 * i, 4); memcpy(&pts_[at + i].second, p + 10 + 8 * i, 4); have_[at + i] = true; left_--; }
       if (!left_) { std::lock_guard l(boundaryLock); if (boundary != pts_) { boundary = pts_; boundaryDirty = true; } }
       return false;
@@ -611,8 +617,25 @@ class Provider : public vr::IServerTrackedDeviceProvider {
   bool loadIni() { // true if it changed
     std::error_code e; auto at = std::filesystem::last_write_time(ini_, e); if (iniRead_ && at == iniTime_) return false;
     iniRead_ = true; iniTime_ = at; std::ifstream f(ini_, std::ios::binary); std::stringstream t; t << f.rdbuf();
-    raw_.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(raw_); return true;
+    raw_.parse(t.str()); std::lock_guard l(g_cfgLock); g_cfg = Settings::from(raw_); g_floor = std::clamp(raw_.num("floorHeightCm", 0), -50.0, 50.0) / 100; return true;
   }
+  bool deskAsked_ = false; // once per start of SteamVR
+#ifdef _WIN32
+  HANDLE deskTool_ = nullptr;
+#endif
+  void showDesktop() { // n3ldp_hidden.exe asks for it as any program may (ShowDashboard) and ends. SteamVR's hidden setting for this loses to Steam's own page when that loads later
+    if (deskAsked_) return; deskAsked_ = true; if (!cfg().desktop) return;
+#ifdef _WIN32
+    if ((deskTool_ = runTool(L"--desktop"))) logf("SteamVR's menu opens with the desktop");
+#endif
+  }
+#ifdef _WIN32
+  HANDLE runTool(const wchar_t *what) {
+    std::wstring exe = (home() / "bin" / "win64" / "n3ldp_hidden.exe").wstring(), line = L"\"" + exe + L"\" " + what; STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { logf("n3ldp_hidden.exe did not start (%lu)", GetLastError()); return nullptr; }
+    CloseHandle(pi.hThread); return pi.hProcess;
+  }
+#endif
   Config raw_; double page_[kPageRows], moving_[kPageRows], startScale_ = 0, nextPage_ = 0; bool pageThere_ = false; std::string size_; vr::IVRPaths *paths_ = nullptr; int pathTries_ = 0; // what SteamVR's settings page shows
   bool put(const std::string &path, const void *v, uint32_t n, uint32_t tag) {
     vr::PathWrite_t w{}; w.pvBuffer = (void *)v; w.unBufferSize = n; w.unTag = tag; w.pszPath = path.c_str(); w.bPostEvents = true;
@@ -665,8 +688,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     static const PageRow &r = *std::find_if(kPage, kPage + kPageRows, [](const PageRow &x) { return !strcmp(x.key, "hiddenArea"); }); double v; if (!g_settings || !pageThere_ || !pageRead(r, v)) return;
     const bool first = ringSeen_ < 0; if (pageSame(v, ringSeen_)) return; ringSeen_ = v; if (first || now - g_maskTool < 1) return; // the window has its own ring
     g_ring = pageIni(r, v) / 100; g_ringEnd = now + 3; if (ring_ && WaitForSingleObject(ring_, 0) == WAIT_TIMEOUT) return; if (ring_) CloseHandle(ring_), ring_ = nullptr; if (g_ring <= 0) return;
-    std::wstring exe = (home() / "bin" / "win64" / "n3ldp_hidden.exe").wstring(), line = L"\"" + exe + L"\" --ring"; STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi{};
-    if (CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) CloseHandle(pi.hThread), ring_ = pi.hProcess; else logf("the ring for the hidden area did not start (%lu)", GetLastError());
+    ring_ = runTool(L"--ring");
   }
   PictureShare share_; PictureValues shared_; bool sharedOnce_ = false; double nextPicture_ = 0;
   void sharePicture() { // also while a slider is still moving
@@ -680,7 +702,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
   std::filesystem::path games_; std::filesystem::file_time_type gamesTime_{}; bool gamesTried_ = false;
   void repairFov() {
     if (!g_settings) return; std::error_code e;
-    if (!gamesTried_) { gamesTried_ = true; char p[1024] = ""; vr::PropertyRead_t q{vr::Prop_UserConfigPath, p, sizeof p - 1, 0, 0, 0}; g_props->ReadPropertyBatch(g_ctx->GetDriverHandle(), &q, 1); const int pe = q.eError; for (auto d = std::filesystem::path(std::u8string((const char8_t *)p)); !d.empty() && d != d.parent_path(); d = d.parent_path()) if (std::filesystem::exists(d / "steamvr.vrsettings", e)) { games_ = d / "steamvr.vrsettings"; break; } if (games_.empty()) logf("SteamVR's settings file was not found, its field of view slider may need Letterbox chosen once (%s, %d)", p, pe); }
+    if (!gamesTried_) { gamesTried_ = true; if (auto d = configDir(); !d.empty()) games_ = d / "steamvr.vrsettings"; else logf("its field of view slider may need Letterbox chosen once"); }
     if (games_.empty()) return; const auto at = std::filesystem::last_write_time(games_, e); if (e || at == gamesTime_) return;
     std::ifstream f(games_, std::ios::binary); std::stringstream b; b << f.rdbuf(); const std::string t = b.str(); if (t.empty()) return; gamesTime_ = at; // empty: just being written
     for (const std::string &app : fovWithoutFormat(t)) { int32_t x = 0; g_settings->SetInt32(app.c_str(), "fovScaleFormat", 0, &x); logf("field of view slider of %s switched on (%d)", app.c_str(), x); }
@@ -693,23 +715,73 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     }
   }
   int boundaryNo_ = 0;
-  void applyBoundary(bool active) {
-    std::vector<std::pair<float, float>> p; { std::lock_guard l(s_->boundaryLock); p = s_->boundary; }
-    if (p.size() < 3 || !cfg().boundary) return;
-    std::ostringstream j; j.precision(4); j << std::fixed; float x0 = 9e9f, x1 = -9e9f, z0 = 9e9f, z1 = -9e9f;
-    for (auto &q : p) { if (!(std::fabs(q.first) < 50 && std::fabs(q.second) < 50)) return; x0 = std::min(x0, q.first); x1 = std::max(x1, q.first); z0 = std::min(z0, q.second); z1 = std::max(z1, q.second); }
-    double play = std::max(0.5f, 1.4f * std::min({-x0, x1, -z0, z1})); // a square around the centre that is certain to be inside for a round or square boundary
-    j << "{\"jsonid\":\"chaperone_info\",\"version\":5,\"universes\":[{\"universeID\":\"12\",\"time\":\"2026-01-01T00:00:00Z\",\"play_area\":[" << play << "," << play
-      << "],\"standing\":{\"translation\":[0,0,0],\"yaw\":0},\"seated\":{\"translation\":[0,0,0],\"yaw\":0},\"collision_bounds\":[";
-    size_t step = p.size() / 128 + 1; std::vector<std::pair<float, float>> q; for (size_t i = 0; i < p.size(); i += step) q.push_back(p[i]);
+  static std::filesystem::path configDir() { // where steamvr.vrsettings is; SteamVR names a folder of the driver's own in there
+    char p[1024] = ""; vr::PropertyRead_t q{vr::Prop_UserConfigPath, p, sizeof p - 1, 0, 0, 0}; g_props->ReadPropertyBatch(g_ctx->GetDriverHandle(), &q, 1); std::error_code e;
+    for (auto d = std::filesystem::path(std::u8string((const char8_t *)p)); !d.empty() && d != d.parent_path(); d = d.parent_path()) if (std::filesystem::exists(d / "steamvr.vrsettings", e)) return d;
+    logf("SteamVR's settings folder was not found (%s, %d)", p, q.eError); return {};
+  }
+  // PICO's own boundary, drawn with its cameras on: its walls go into SteamVR when they are new. The floor is PICO's too, with floorHeightCm on top (blankPose). walls.txt has the ones SteamVR got last. Without a new one the room stays as it is, so other programs may change it.
+  std::vector<std::pair<float, float>> walls_; bool wallsNew_ = false; double wallsAt_ = 0; int wallsTries_ = 0;
+#ifdef _WIN32
+  HANDLE wallsTool_ = nullptr;
+#endif
+  static bool sameWalls(const std::vector<std::pair<float, float>> &a, const std::vector<std::pair<float, float>> &b) {
+    if (a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); i++) if (std::fabs(a[i].first - b[i].first) > 0.01f || std::fabs(a[i].second - b[i].second) > 0.01f) return false; return true;
+  }
+  void newBoundary() {
+    std::vector<std::pair<float, float>> p, old; { std::lock_guard l(s_->boundaryLock); p = s_->boundary; } logf("PICO's boundary arrived: %zu points", p.size());
+    if (p.size() < 3) return; if (!cfg().boundary) { logf("not used, as set in n3ldp.ini"); return; } for (auto &q : p) if (!(std::fabs(q.first) < 50 && std::fabs(q.second) < 50)) { logf("not used, it is not a room"); return; }
+    { std::ifstream f(home() / "walls.txt"); float x, z; while (f >> x >> z) old.push_back({x, z}); }
+    walls_ = p; if (sameWalls(p, old) && savedRoom() == OwnRoom) { logf("SteamVR has these walls already"); return; }
+    wallsNew_ = true; wallsTries_ = 0; wallsAt_ = 0;
+  }
+  void runWalls(double now) { // n3ldp_hidden.exe hands them to SteamVR as any room setup program does, so SteamVR saves them itself
+#ifdef _WIN32
+    if (wallsTool_) {
+      DWORD r = 0; if (!GetExitCodeProcess(wallsTool_, &r) || r == STILL_ACTIVE) return; CloseHandle(wallsTool_); wallsTool_ = nullptr;
+      if (r == 0) { logf("SteamVR has PICO's boundary now"); return; } logf("SteamVR did not take PICO's boundary (%lu)", r); if (wallsTries_ < 3) wallsNew_ = true, wallsAt_ = now + 5; else if (savedRoom() != OwnRoom) forSession();
+      return;
+    }
+    if (!wallsNew_ || now < wallsAt_) return; if (deskTool_) { if (WaitForSingleObject(deskTool_, 0) == WAIT_TIMEOUT) return; CloseHandle(deskTool_); deskTool_ = nullptr; wallsAt_ = now + 0.5; return; } // two at once: SteamVR lets one of them hang
+    wallsNew_ = false; wallsTries_++;
+    { std::ofstream f(home() / "boundary.new", std::ios::binary); f.precision(4); f << std::fixed; for (auto &q : walls_) f << q.first << " " << q.second << "\n"; if (!f.flush()) logf("boundary.new could not be written"); }
+    wallsTool_ = runTool(L"--walls"); if (!wallsTool_ && savedRoom() != OwnRoom) forSession();
+#else
+    if (wallsNew_ && savedRoom() != OwnRoom) forSession(); wallsNew_ = false;
+#endif
+  }
+  void forSession() { float m = 9e9f; for (auto &q : walls_) m = std::min(m, std::max(std::fabs(q.first), std::fabs(q.second))); giveRoom(walls_, std::max(0.5f, 2 * m), true); logf("PICO's boundary is used until SteamVR closes"); }
+  static constexpr const char *kFresh = "2026-01-01T00:00:00Z"; // the time in an entry of ours that SteamVR has not saved over yet
+  enum { NoRoom, FreshRoom, OwnRoom };
+  static std::string readAll(const std::filesystem::path &p) { std::ifstream f(p, std::ios::binary); std::stringstream t; t << f.rdbuf(); return t.str(); }
+  std::filesystem::path roomFile() { auto d = configDir(); return d.empty() ? d : d / "chaperone_info.vrchap"; }
+  int savedRoom() { // what SteamVR has saved for our universe
+    const std::string t = readAll(roomFile()); size_t a = t.find("\"" + std::to_string(kUniverse) + "\""), k; if (a == std::string::npos) return NoRoom;
+    return (k = t.rfind("\"time\"", a)) != std::string::npos && t.compare(std::min(t.size(), t.find('"', t.find(':', k)) + 1), strlen(kFresh), kFresh) == 0 ? FreshRoom : OwnRoom;
+  }
+  static std::string roomEntry(const std::vector<std::pair<float, float>> &p, double play) {
+    std::ostringstream j; j.precision(4); j << std::fixed << "{\"collision_bounds\":["; size_t step = p.size() / 128 + 1; std::vector<std::pair<float, float>> q; for (size_t i = 0; i < p.size(); i += step) q.push_back(p[i]);
     for (size_t i = 0; i < q.size(); i++) {
       auto &a = q[i], &b = q[(i + 1) % q.size()];
       j << (i ? "," : "") << "[[" << a.first << ",0," << a.second << "],[" << a.first << ",2.43," << a.second << "],[" << b.first << ",2.43," << b.second << "],[" << b.first << ",0," << b.second << "]]";
     }
-    j << "]}]}";
-    std::error_code x; std::string f = (std::filesystem::temp_directory_path(x) / "n3ldp_boundary").string() + (++boundaryNo_ & 1 ? "1" : "2") + ".vrchap"; std::ofstream(f, std::ios::binary) << j.str();
+    j << "],\"play_area\":[" << play << "," << play << "],\"seated\":{\"translation\":[0,0,0],\"yaw\":0},\"standing\":{\"translation\":[0," << kZero << ",0],\"yaw\":0},\"time\":\"" << kFresh << "\",\"universeID\":\"" << kUniverse << "\"}";
+    return j.str();
+  }
+  void giveRoom(const std::vector<std::pair<float, float>> &p, double play, bool active) { // for this session only
+    std::error_code x; std::string f = (std::filesystem::temp_directory_path(x) / "n3ldp_boundary").string() + (++boundaryNo_ & 1 ? "1" : "2") + ".vrchap"; std::ofstream(f, std::ios::binary) << "{\"jsonid\":\"chaperone_info\",\"version\":5,\"universes\":[" << roomEntry(p, play) << "]}";
     s_->hmd.boundaryFile = f; if (active) setS(s_->hmd.c, vr::Prop_DriverProvidedChaperonePath, f); // a new name makes SteamVR read it again
-    logf("room boundary from the headset: %zu points", p.size());
+  }
+  void firstRoom() { // SteamVR would start its room setup without one, and it saves a floor or play area set in VR only for a room in its own file. So ours is added there once, the others stay as they are
+    if (savedRoom() != NoRoom) return; const std::vector<std::pair<float, float>> walls{{-15.f, -15.f}, {-15.f, 15.f}, {15.f, 15.f}, {15.f, -15.f}}; // the floor PICO knows, walls out of sight
+    const auto f = roomFile(); std::error_code e; std::string t = readAll(f), n = roomEntry(walls, 1); bool ok = !f.empty();
+    if (!ok) {} else if (t.empty()) ok = !std::filesystem::exists(f, e) || !std::filesystem::file_size(f, e), t = "{\"jsonid\":\"chaperone_info\",\"universes\":[" + n + "],\"version\":5}";
+    else {
+      size_t a = t.find("\"universes\""), b = a == std::string::npos ? a : t.find('[', a), d = b == std::string::npos ? b : t.find_first_not_of(" \t\r\n", b + 1); ok = d != std::string::npos;
+      if (ok) t.insert(b + 1, n + (t[d] == ']' ? "" : ",")), std::filesystem::copy_file(f, std::filesystem::path(f) += ".before-n3ldp", std::filesystem::copy_options::skip_existing, e), ok = !e;
+    }
+    if (ok) { auto tmp = std::filesystem::path(f) += ".n3ldp"; { std::ofstream o(tmp, std::ios::binary); o << t; ok = !!o.flush(); } if (ok) std::filesystem::rename(tmp, f, e), ok = !e; }
+    logf(ok ? "added a room for this headset to SteamVR" : "SteamVR's room file could not be changed, a floor set in VR lasts until it closes"); if (!ok) giveRoom(walls, 1, false);
   }
 public:
   int32_t Init(vr::IVRDriverContext *ctx) override {
@@ -720,11 +792,11 @@ public:
     if (!g_host || !g_props || !g_input) return vr::VRInitError_Init_InterfaceNotFound;
     ini_ = home() / "n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons; startScale_ = s.renderScale; syncPage(); applyPads();
     if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
-    s_.reset(new Session);
+    s_.reset(new Session); deskAsked_ = false;
     { std::ifstream f(home() / "distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }
     s_->start();
-    for (int i = 0; i < 200 && !(s_->gotAxis && s_->boundaryDirty && s_->gotIpd); i++) Sleep(10); // have lens calibration and boundary before SteamVR asks for them
-    s_->opticsDirty = false; if (s_->boundaryDirty.exchange(false)) applyBoundary(false);
+    for (int i = 0; i < 200 && !(s_->gotAxis && s_->gotIpd); i++) Sleep(10); // have lens calibration before SteamVR asks for them
+    s_->opticsDirty = false; firstRoom();
     if (!g_host->TrackedDeviceAdded("PICO-N3L-DP", vr::TrackedDeviceClass_HMD, &s_->hmd)) { logf("SteamVR refused the headset"); s_.reset(); return vr::VRInitError_Init_HmdNotFound; }
 #ifdef _WIN32
     if (s.picture && !g_host->TrackedDeviceAdded("PICO-N3L-PICTURE", vr::TrackedDeviceClass_DisplayRedirect, &g_pictureDevice)) logf("SteamVR refused the picture adjustments");
@@ -747,7 +819,7 @@ public:
     uint32_t hid = s_->hmd.id; if (hid == ~0u) return;
     if (s_->opticsDirty.exchange(false)) { s_->hmd.applyIpd(); g_host->VendorSpecificEvent(hid, vr::VREvent_LensDistortionChanged, "", 0); logf("optics updated, ipd %.1f mm", s_->hmd.optics.ipd * 1000); }
     if (cfg().eyeDepth != s_->hmd.depthShown) { s_->hmd.applyIpd(); logf("eyes %.0f mm behind the tracked point", s_->hmd.depthShown * 1000); }
-    if (s_->boundaryDirty.exchange(false)) applyBoundary(true);
+    if (s_->boundaryDirty.exchange(false)) newBoundary(); runWalls(nowSeconds());
     for (int h = 0; h < 2; h++) {
       if (s_->seen[h] && !added_[h]) { added_[h] = true; g_host->TrackedDeviceAdded(s_->ctrl[h].serial(), vr::TrackedDeviceClass_Controller, &s_->ctrl[h]); }
       if (s_->bareSeen[h] && !addedBare_[h]) { addedBare_[h] = true; if (!g_host->TrackedDeviceAdded(s_->bare[h].serial(), vr::TrackedDeviceClass_Controller, &s_->bare[h])) logf("SteamVR refused the hand"); }
@@ -760,7 +832,7 @@ public:
     }
     double now = nowSeconds();
     if (now > nextCheck_) { nextCheck_ = now + 1; if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); repairFov(); }
-    if (now > nextPage_) { nextPage_ = now + 0.25; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyPads(); }
+    if (now > nextPage_) { nextPage_ = now + 0.25; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyPads(); showDesktop(); }
 #ifdef _WIN32
     if (now > nextRing_) nextRing_ = now + 0.02, sliderRing(now);
     if (now > nextPicture_ && cfg().picture) nextPicture_ = now + 0.02, sharePicture();

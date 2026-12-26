@@ -34,6 +34,24 @@
     "windows_only": true
    },
    {
+    "name": "/settings/driver_n3ldp/desktopAtStart",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Show my desktop when SteamVR starts",
+    "text": "Opens SteamVR's menu with desktop 1."
+   },
+   {
+    "name": "/settings/driver_n3ldp/floorHeight",
+    "type": "float",
+    "control": "slider",
+    "label": "Floor height (cm, 0 is PICO's floor)",
+    "min": "/driver_n3ldp/floorHeight/min",
+    "max": "/driver_n3ldp/floorHeight/max",
+    "detent": "/driver_n3ldp/floorHeight/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
     "name": "/settings/driver_n3ldp/vibrationPercent",
     "type": "float",
     "control": "slider",

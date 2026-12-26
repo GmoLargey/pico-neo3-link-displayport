@@ -5,4 +5,6 @@ R=""; for d in System System.Xml System.Core System.Drawing System.Windows.Forms
 H=""; for h in src/window/hands/*.png; do H="$H /resource:$h,$(basename $h)"; done
 I=""; [ -f src/window/app.ico ] && I=/win32icon:src/window/app.ico
 "$CSC" /nologo /noconfig /nostdlib- /langversion:7.3 /target:winexe /platform:x64 /optimize+ /deterministic+ /warn:3 $R $I /win32manifest:src/window/app.manifest /resource:src/window/window.xaml,window.xaml $H "/out:build/pc/Neo 3 Link.exe" src/window/*.cs
-cp "build/pc/Neo 3 Link.exe" "package/"; echo "built package/Neo 3 Link.exe"
+# what waits for DisplayPort mode if "Start SteamVR" is switched on, a small program with a name of its own in Task Manager
+"$CSC" /nologo /noconfig /nostdlib- /langversion:7.3 /target:winexe /platform:x64 /optimize+ /deterministic+ /warn:3 $R $I /win32manifest:src/window/app.manifest "/out:build/pc/Neo 3 Link Auto-Start.exe" src/window/headset.cs src/window/starter.cs src/window/autostart/main.cs
+cp "build/pc/Neo 3 Link Auto-Start.exe" package/pc/; cp "build/pc/Neo 3 Link.exe" "package/"; echo "built package/Neo 3 Link.exe"

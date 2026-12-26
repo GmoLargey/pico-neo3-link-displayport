@@ -17,12 +17,11 @@ static class Update {
   public static string Known { get { string t = heard ?? Pc.Get(Pc.Own, "newest", ""); return Newer(t, Pc.Version) ? t : ""; } } // a newer one found earlier
   public static bool Due(double hours) { long t; return !long.TryParse(Pc.Get(Pc.Own, "updatesAsked", ""), out t) || Math.Abs((DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds - t) > hours * 3600; }
   static void Keep(string key, string v) { try { if (Directory.Exists(Pc.Target)) Pc.Set(Pc.Own, key, v); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-  public static void Told(string tag) { Keep("updateTold", tag); } public static bool WasTold(string tag) { return Pc.Get(Pc.Own, "updateTold", "") == tag; }
   public static void Page() { string t = Known; Process.Start(Pc.Guide + (t == "" ? "/releases" : "/releases/tag/" + t)); } // the address is put together here, never taken from the answer
   public static void Ask(Action<bool> done) { // on a thread of its own; true: there was an answer, see Known
     var th = new Thread(() => { bool ok = false; try {
       ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; /* TLS 1.2 */ var r = WebRequest.Create(List); r.Timeout = 10000; var h = r as HttpWebRequest; if (h != null) { h.UserAgent = "Neo3Link"; h.Accept = "application/vnd.github+json"; h.ReadWriteTimeout = 10000; }
-      using (var a = r.GetResponse()) using (var s = new StreamReader(a.GetResponseStream())) { string t = Newest(s.ReadToEnd()); heard = t; Keep("newest", t); Keep("updatesAsked", ((long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds).ToString()); ok = true; Tray.Log("updates: newest is " + (t == "" ? "unknown" : t)); }
-    } catch (Exception e) { Tray.Log("updates: no answer, " + e.Message); } try { done(ok); } catch (Exception) { /* the window has closed */ } }); th.IsBackground = true; th.Start();
+      using (var a = r.GetResponse()) using (var s = new StreamReader(a.GetResponseStream())) { string t = Newest(s.ReadToEnd()); heard = t; Keep("newest", t); Keep("updatesAsked", ((long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds).ToString()); ok = true; Starter.Log("updates: newest is " + (t == "" ? "unknown" : t)); }
+    } catch (Exception e) { Starter.Log("updates: no answer, " + e.Message); } try { done(ok); } catch (Exception) { /* the window has closed */ } }); th.IsBackground = true; th.Start();
   }
 }

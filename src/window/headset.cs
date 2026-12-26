@@ -1,5 +1,6 @@
 // What the PC can see of the headset, and what belongs to SteamVR and to this driver on this PC.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions;
+[assembly: System.Reflection.AssemblyProduct(Pc.Name)] [assembly: System.Reflection.AssemblyCompany(Pc.Author)] [assembly: System.Reflection.AssemblyVersion("1.0.0.14")] [assembly: System.Reflection.AssemblyInformationalVersion(Pc.Version)] // for both programs
 
 static class Headset {
   [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_Interface_List_SizeW(out int n, ref Guid g, string id, int flags);
@@ -58,7 +59,7 @@ static class Headset {
 
 static class Pc {
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey"; // who made this release: put your own name here if you publish a changed version
-  public const string Version = "1.0.0-beta.13", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
+  public const string Version = "1.0.0-beta.14", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
   public static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
   static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName, Here = Path.GetDirectoryName(Exe);
@@ -91,11 +92,16 @@ static class Pc {
   public static void StopSteamVR() { // asks SteamVR's own window to close, as a click on its X does. A SteamVR that hangs is ended after 15 seconds.
     string kill = Path.Combine(Environment.SystemDirectory, "taskkill.exe"); Func<int, bool> gone = s => { for (int i = 0; i < s * 5; i++) { if (!Running(Parts)) return true; System.Threading.Thread.Sleep(200); } return false; };
     bool ok = false; for (int i = 0; i < 5 && !ok; i++) { Run(kill, "/im vrmonitor.exe"); ok = gone(3); } // again, as one that is still starting does not listen
-    if (!ok) { Tray.Log("SteamVR did not close by itself"); foreach (var p in Parts) if (Running(p)) Run(kill, "/f /im " + p + ".exe"); gone(3); }
+    if (!ok) { Starter.Log("SteamVR did not close by itself"); foreach (var p in Parts) if (Running(p)) Run(kill, "/f /im " + p + ".exe"); gone(3); }
   }
   public static void RestartSteamVR() { // Steam needs a moment to notice that SteamVR has ended, and ignores a start before that
     StopSteamVR(); for (int n = 0; n < 3 && !SteamVRRuns; n++) { System.Threading.Thread.Sleep(2000); StartSteamVR(); for (int i = 0; i < 30 && !SteamVRRuns; i++) System.Threading.Thread.Sleep(200); }
   }
+
+  // Steam's overlay can crash SteamVR's own window right at the start. That window then stays as it is, does not answer any more, and everything else waits for it.
+  static int frozen; // which one it was
+  public static bool SteamVRFrozen() { bool f = false; foreach (var p in Process.GetProcessesByName("vrmonitor")) using (p) try { if (!f && !p.Responding) { f = true; frozen = p.Id; } } catch (Exception) { } return f; } // asks its window and waits up to 5 seconds
+  public static void ReplaceFrozen() { try { using (var p = Process.GetProcessById(frozen)) if (p.ProcessName == "vrmonitor") { p.Kill(); p.WaitForExit(5000); } } catch (Exception) { } RestartSteamVR(); } // the rest of SteamVR ends by itself when its window is gone
 
   // --- OpenXR: one runtime for the whole PC. Games find this headset only through SteamVR's.
   static string XrKey { get { return Env("N3LDP_XRKEY", @"HKLM\SOFTWARE\Khronos\OpenXR\1"); } } // tests use a key of their own
@@ -154,6 +160,7 @@ static class Pc {
 
   // --- the copy that stays on this PC, so the unpacked download is not needed any more
   public static string Kept { get { return Path.Combine(Target, "setup", "Neo 3 Link.exe"); } }
+  public static string StarterFile { get { const string n = "Neo 3 Link Auto-Start.exe"; string k = Path.Combine(Target, "setup", "files", "pc", n); return File.Exists(k) ? k : Path.Combine(Files, "pc", n); } }
   static void Put(string from, string to) { // the old file may still be held for a moment: by the helper on its way out, or by a virus scanner
     var b = File.ReadAllBytes(from); for (int i = 0; ; i++) try { File.WriteAllBytes(to, b); return; } catch (IOException) { if (i >= 60) throw; System.Threading.Thread.Sleep(250); }
   }
@@ -173,12 +180,12 @@ static class Pc {
     string d = Path.Combine(Target, "headset app"), f = Path.Combine(d, "Neo 3 Link touch and trackers.apk"); Directory.CreateDirectory(d); File.WriteAllBytes(f, File.ReadAllBytes(Path.Combine(Files, "headset", "n3ldp.apk"))); return f;
   }
   public static void Forget() { AutoStart = false; Set(Own, "desktopIcon", "0"); foreach (var f in new[] { Menu, Desk }) if (File.Exists(f)) File.Delete(f); }
-  const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-  public static bool AutoStart { // the helper next to the clock, and with it "start SteamVR by itself"
+  static readonly string RunKey = Env("N3LDP_RUNKEY", @"Software\Microsoft\Windows\CurrentVersion\Run");
+  public static bool AutoStart { // "start SteamVR by itself": the program that waits for it runs, and starts with Windows
     get { return Get(Own, "startSteamVR", "0") == "1"; }
     set {
-      Set(Own, "startSteamVR", value ? "1" : "0"); if (Environment.GetEnvironmentVariable("N3LDP_TARGET") != null) return; // tests leave Windows alone
-      using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("Neo 3 Link", "\"" + (File.Exists(Kept) ? Kept : Exe) + "\" --tray"); else k.DeleteValue("Neo 3 Link", false);
+      Set(Own, "startSteamVR", value ? "1" : "0"); if (Environment.GetEnvironmentVariable("N3LDP_TARGET") != null && Environment.GetEnvironmentVariable("N3LDP_RUNKEY") == null) return; // tests leave Windows alone
+      using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("Neo 3 Link", "\"" + StarterFile + "\""); else k.DeleteValue("Neo 3 Link", false);
     }
   }
 }

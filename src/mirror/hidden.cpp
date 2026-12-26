@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <vector>
 #pragma comment(lib, "user32")
 #pragma comment(lib, "gdi32")
@@ -68,8 +69,63 @@ static int ringOnly() {
   }
   ((void (*)())GetProcAddress(vr, "VR_ShutdownInternal"))(); return 0;
 }
+// "--desktop": opens SteamVR's menu with desktop 1 at the start, then ends. Steam switches the menu to its own page about 0.2 s after that has loaded, so it is watched until then.
+static int desktopOnly() {
+  HMODULE vr = LoadLibraryW(runtimeDir().c_str()); if (!vr) return 1; int e = 1; auto init = (uint32_t(*)(int *, int, const char *))GetProcAddress(vr, "VR_InitInternal2");
+  for (int i = 0; i < 40 && e; i++) { init(&e, 3, 0); if (e) Sleep(250); } if (e) return 1;
+  auto get = (void *(*)(const char *, int *))GetProcAddress(vr, "VR_GetGenericInterface"); auto sys = (void **)get("FnTable:IVRSystem_022", &e), ov = (void **)get("FnTable:IVROverlay_026", &e), app = (void **)get("FnTable:IVRApplications_007", &e);
+  if (sys && ov && app) {
+    char desk[] = "system.desktop.1"; uint64_t o = 0, x = 0; auto find = [&](const char *k, uint64_t *h) { return ((int (*)(const char *, uint64_t *))ov[0])(k, h) == 0; }; double ready = 0, steam = 0, asked = 0; auto now = [] { return GetTickCount64() / 1000.0; };
+    for (const double t0 = now();; Sleep(50)) {
+      uint8_t ev[128]; bool quit = false; while (((bool (*)(void *, uint32_t))sys[29])(ev, 64)) if (*(uint32_t *)ev == 700) ((void (*)())sys[43])(), quit = true; const double t = now(); if (quit || t - t0 > 45) break;
+      if (uint32_t p = ((uint32_t(*)())app[29])()) { char k[256] = ""; ((int (*)(uint32_t, char *, uint32_t))app[5])(p, k, sizeof k); if (strcmp(k, "openvr.tool.steamvr_environments")) break; } // a game is running; SteamVR Home does not count
+      if (!find(desk, &o) || !find("system.systemui", &x)) continue; if (!ready) ready = t; if (!steam && find("valve.steam.gamepadui.main", &x)) steam = t;
+      if (t > (steam ? steam + 2.5 : ready + 12)) break;
+      if (!((bool (*)(uint64_t))ov[69])(o) && t - asked > 0.4) asked = t, ((void (*)(const char *))ov[72])(desk);
+    }
+  }
+  ((void (*)())GetProcAddress(vr, "VR_ShutdownInternal"))(); return 0;
+}
+// "--walls": gives SteamVR the walls in boundary.new (x z in metres in the driver's room) and ends. Floor and middle are PICO's, or a better one if that is outside the walls or hard by them.
+static int wallsOnly() {
+  constexpr float kFloor = -1.6f; // kZero in driver.cpp
+  struct P { float x, z; }; std::vector<P> raw; wchar_t me[MAX_PATH]; GetModuleFileNameW(0, me, MAX_PATH); std::wstring dir = me; for (int i = 0; i < 3; i++) dir.resize(dir.find_last_of(L'\\')); // <driver>\bin\win64\n3ldp_hidden.exe
+  const std::wstring from = dir + L"\\boundary.new", to = dir + L"\\walls.txt"; { std::ifstream f(from.c_str()); P p; while (f >> p.x >> p.z) raw.push_back(p); } if (raw.size() < 3) return 2;
+  CloseHandle(CreateThread(0, 0, [](void *) -> DWORD { Sleep(20000); ExitProcess(9); }, 0, 0, 0)); // SteamVR may leave a program waiting for ever; the driver then starts another
+  HMODULE vr = LoadLibraryW(runtimeDir().c_str()); if (!vr) return 3; int e = 1; auto init = (uint32_t(*)(int *, int, const char *))GetProcAddress(vr, "VR_InitInternal2");
+  for (int i = 0; i < 40 && e; i++) { init(&e, 3, 0); if (e) Sleep(250); } if (e) return 4;
+  auto get = (void *(*)(const char *, int *))GetProcAddress(vr, "VR_GetGenericInterface"); auto room = (void **)get("FnTable:IVRChaperoneSetup_007", &e); int result = 5;
+  if (room) {
+    float m[12]; ((void (*)())room[1])(); // start from what is in use
+    if (!((bool (*)(float *))room[7])(m)) result = 6;
+    else {
+      // SteamVR has two middles: "standing", moved by every recentring, and "setup standing", which its walls hang on. The second one is put where PICO has its own, the first one stays.
+      std::vector<P> w; for (size_t i = 0, step = raw.size() / 128 + 1; i < raw.size(); i += step) w.push_back(raw[i]);
+      auto inside = [&](P c) { bool in = false; for (size_t i = 0, j = w.size() - 1; i < w.size(); j = i++) if ((w[i].z > c.z) != (w[j].z > c.z) && c.x < (w[j].x - w[i].x) * (c.z - w[i].z) / (w[j].z - w[i].z) + w[i].x) in = !in; return in; };
+      std::vector<P> edge; for (size_t i = 0; i < w.size(); i++) { const P a = w[i], b = w[(i + 1) % w.size()]; const int n = 1 + (int)(std::hypot(b.x - a.x, b.z - a.z) / 0.03f); for (int k = 0; k < std::min(n, 2000); k++) edge.push_back({a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n}); }
+      auto best = [&](P c, float &hx, float &hz) { // the biggest rectangle around c that touches no wall
+        float area = 0; hx = hz = 0; if (!inside(c)) return area;
+        for (float x = 0.1f; x < 15; x += 0.05f) { float z = 15, limit = 15; for (P q : edge) { const float dx = std::fabs(q.x - c.x), dz = std::fabs(q.z - c.z); if (dx < x) z = std::min(z, dz); if (dz < 0.1f) limit = std::min(limit, dx); } if (x > limit) break; if (x * z > area) area = x * z, hx = x, hz = z; }
+        return area;
+      };
+      float hx, hz; P c{0, 0}; best(c, hx, hz);
+      if (std::min(hx, hz) < 0.4f) { // the middle is no use: take a better one
+        float x0 = 99, x1 = -99, z0 = 99, z1 = -99, top = 0, a, b; for (P q : w) x0 = std::min(x0, q.x), x1 = std::max(x1, q.x), z0 = std::min(z0, q.z), z1 = std::max(z1, q.z);
+        for (int i = 1; i < 12; i++) for (int k = 1; k < 12; k++) { const P t{x0 + (x1 - x0) * i / 12, z0 + (z1 - z0) * k / 12}; best(t, a, b); if (std::min(a, b) > top) top = std::min(a, b), c = t, hx = a, hz = b; }
+      }
+      float s[12] = {1, 0, 0, c.x, 0, 1, 0, kFloor, 0, 0, 1, c.z}, a, b; m[7] = kFloor; best({m[3], m[11]}, a, b); ((void (*)(const float *))room[13])(s); ((void (*)(const float *))room[12])(std::min(a, b) < 0.4f ? s : m); // games would start outside the walls or hard by them
+      for (P &q : w) q.x -= c.x, q.z -= c.z;
+      std::vector<float> q; for (size_t i = 0; i < w.size(); i++) { const P a = w[i], b = w[(i + 1) % w.size()]; const float v[12] = {a.x, 0, a.z, a.x, 2.43f, a.z, b.x, 2.43f, b.z, b.x, 0, b.z}; q.insert(q.end(), v, v + 12); }
+      ((void (*)(float *, uint32_t))room[9])(q.data(), (uint32_t)w.size()); ((void (*)(float, float))room[8])(std::max(0.5f, 2 * hx - 0.02f), std::max(0.5f, 2 * hz - 0.02f));
+      if (((bool (*)(int, bool))room[0])(1, false)) result = MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) ? 0 : 7; else result = 8;
+    }
+  }
+  ((void (*)())GetProcAddress(vr, "VR_ShutdownInternal"))(); return result;
+}
 int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR line, int) {
+  if (wcsstr(line, L"--desktop")) return desktopOnly();
   if (wcsstr(line, L"--ring")) return ringOnly();
+  if (wcsstr(line, L"--walls")) return wallsOnly();
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   HMODULE vr = LoadLibraryW(runtimeDir().c_str()); if (!vr) { MessageBoxW(0, L"SteamVR was not found.", L"Adjust hidden area", MB_ICONERROR); return 1; }
   auto init = (uint32_t(*)(int *, int, const char *))GetProcAddress(vr, "VR_InitInternal2"); auto down = (void (*)())GetProcAddress(vr, "VR_ShutdownInternal"); auto get = (void *(*)(const char *, int *))GetProcAddress(vr, "VR_GetGenericInterface");

@@ -21,13 +21,23 @@ PLAY
      Do this again after every restart of the headset.
   2. Plug in the DisplayPort cable, press "Start DisplayPort mode" in the app and choose "Turn On".
   3. Press "Start SteamVR" in the window on the PC, or switch on that it starts by itself.
+     If the headset stays black, press "Restart SteamVR".
+  The window on the PC can stay closed: everything works with just SteamVR and the app on the headset.
   Back to the headset's own menus: press the top button on the right side of the headset.
 
 IMPORTANT
-  - Keep PICO Link's automatic start OFF, or the headset goes black before you can open our app:
+  - Keep PICO Link's automatic start OFF:
       PICO Link on the headset > gear > Auto-Start PICO Link: off
       Question "Start DP Connection": leave "Turn on automatically next time" unticked
-    Without the app you still have picture, tracking and buttons, but no touch and no body tracking.
+    With it on and the cable plugged in, the headset goes black as soon as you switch it on, before you can
+    confirm your boundary or open our app. Picture, tracking and buttons work, but these are missing:
+      your boundary and floor, hand tracking, body trackers, and touch (touch works on rooted headsets)
+    To get them, you don't have to close SteamVR:
+      1. Press the top button on the right side of the headset.
+      2. Confirm or draw your boundary.
+      3. Open "Neo 3 Link touch and trackers" and press "Start DisplayPort mode".
+    The picture can flash and show coloured static for a moment before it's back: just wait.
+    If it stays black, press "Restart SteamVR" on the PC.
   - You can uninstall PICO Link from the PC. If you keep it, leave it closed:
     opening it can put its own driver back.
     The window then shows "Repair".
@@ -36,6 +46,19 @@ IMPORTANT
 
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
+
+YOUR BOUNDARY
+  Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
+  The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
+
+NEW IN BETA 14
+  - The boundary you draw in the headset is used in SteamVR. SteamVR's own Playspace Setup is hidden,
+    as you can't see your room there.
+  - "Floor height" on the "Tracking" page.
+  - You can have your desktop open in the headset when SteamVR starts.
+  - No more icon next to the clock. If SteamVR starts by itself, Task Manager shows the program that waits
+    for the headset as "Neo 3 Link Auto-Start". It also waits a little longer, until the display is ready,
+    and starts SteamVR again if it hangs while starting.
 
 NEW IN BETA 13
   - A more natural view: your eyes sit 38 mm further back in the virtual world, so close things should stay in

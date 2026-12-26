@@ -1,4 +1,4 @@
-// Neo 3 Link.exe --test-shots folder | --test-tray file. Nothing here touches SteamVR or the headset.
+// Neo 3 Link.exe --test-shots folder | --test-autostart file. Nothing here touches SteamVR or the headset.
 using System; using System.Collections.Generic; using System.IO; using System.Windows.Forms;
 static class Test {
   public static int Run(string[] a) {
@@ -16,14 +16,14 @@ static class Test {
       check(Update.Newer("v1.0.0", "1.0.0-beta.99") && Update.Newer("v1.0.1-beta.1", "1.0.0") && Update.Newer("v1.1.0-beta.1", "1.0.9"), "finished versions come after their betas"); check(!Update.Newer("v" + Pc.Version, Pc.Version) && !Update.Newer("v1.0.0-beta.011", "1.0.0-beta.11") && !Update.Newer("", Pc.Version) && !Update.Newer("v1.0.0-beta.12&x=1", Pc.Version), "the same one, nothing and odd names are not newer");
       check(Update.Say("v1.0.0-beta.08") == "Beta 8" && Update.Say("v1.2.0") == "Version 1.2.0", "names for people"); bool bad = false; try { Update.Newest("{\"message\":\"limit\"}"); } catch (FormatException) { bad = true; } check(bad, "an answer that is no list counts as none"); File.WriteAllLines(a[1], o); return 0;
     }
-    if (a[0] == "--test-news") { // the helper by itself: a new version, told once. Seconds after the start in a[2]
-      Tray.First = 1500; Tray.Cable = () => false; bool vr = a.Length > 2 && a[2] == "vr"; Tray.Busy = () => vr; var end = new Timer { Interval = 5000 }; end.Tick += (x, y) => { end.Stop(); Application.ExitThread(); }; end.Start(); Tray.Main_(); return 0;
-    }
-    if (a[0] == "--test-tray") { // plays DisplayPort sessions against the helper: [second, cable, display, SteamVR]
+    if (a[0] == "--test-autostart") { // plays DisplayPort sessions against the helper: [second, cable, display, SteamVR]
       var o = new List<string>(); var t0 = DateTime.UtcNow; Func<double> at = () => (DateTime.UtcNow - t0).TotalSeconds; bool vr = false; int starts = 0;
-      Tray.Cable = () => at() > 1 && at() < 26; Tray.Display = () => (at() > 5 && at() < 17) || (at() > 20 && at() < 21.2) || at() > 23.5; Tray.Busy = () => vr; Tray.StartSteamVR = () => { starts++; o.Add("start at " + at().ToString("0.0")); vr = true; var c = new Timer { Interval = 4000 }; c.Tick += (x, y) => { c.Stop(); vr = false; }; c.Start(); };
+      Starter.Cable = () => at() > 1 && at() < 26; bool blink = a.Length > 2 && a[2] == "blink", freeze = a.Length > 2 && a[2] == "freeze"; int again = 0; Starter.Frozen = () => freeze; Starter.Again = () => { again++; o.Add("again at " + at().ToString("0.0")); }; Starter.Display = () => (at() > 5 && at() < 19 && !(blink && at() > 7 && at() < 9)) || (at() > 21 && at() < 22.2) || at() > 24; Starter.Busy = () => vr; Starter.StartSteamVR = () => { starts++; o.Add("start at " + at().ToString("0.0")); vr = true; var c = new Timer { Interval = 4000 }; c.Tick += (x, y) => { c.Stop(); vr = false; }; c.Start(); };
       var poke = new Timer { Interval = 500 }; double[] times = { 1.2, 26.2 }; int k = 0; poke.Tick += (x, y) => { if (k < 2 && at() > times[k]) { k++; Post(0x219); } if (at() > 30) { poke.Stop(); Application.ExitThread(); } }; poke.Start();
-      Tray.Main_(); File.WriteAllLines(a[1], o); File.AppendAllText(a[1], "starts " + starts + "\r\n"); return 0;
+      Starter.Main_(); File.WriteAllLines(a[1], o); File.AppendAllText(a[1], "starts " + starts + ", again " + again + "\r\n"); return 0;
+    }
+    if (a[0] == "--test-frozen") { // the helper with a made-up headset and the real SteamVR functions, for exit_test.py
+      var t0 = DateTime.UtcNow; Starter.Cable = () => true; Starter.Display = () => (DateTime.UtcNow - t0).TotalSeconds > 1; var end = new Timer { Interval = int.Parse(a[1]) * 1000 }; end.Tick += (x, y) => Application.ExitThread(); end.Start(); Starter.Main_(); return 0;
     }
     return 2;
   }

@@ -26,6 +26,8 @@ enum { VRInitError_None = 0, VRInitError_Init_InterfaceNotFound = 105, VRInitErr
 enum { VREvent_LensDistortionChanged = 110, VREvent_SceneApplicationChanged = 404, VREvent_Input_HapticVibration = 1700 };
 
 enum Prop : int32_t {
+  Prop_SupportsInHMDRoomSetup = 11003, // not in Valve's openvr.h; the name is in SteamVR's own menus (2.19)
+  Prop_SupportsRoomSetupRequests = 11004, // VRLinkClientHMDSupportsRoomSetupRequests_Bool: without it the menu offers the steps and then refuses them
   Prop_TrackingSystemName = 1000, Prop_ModelNumber = 1001, Prop_SerialNumber = 1002, Prop_RenderModelName = 1003,
   Prop_WillDriftInYaw = 1004, Prop_ManufacturerName = 1005, Prop_HardwareRevision = 1007, Prop_DeviceIsWireless = 1010,
   Prop_DeviceBatteryPercentage = 1012, Prop_BlockServerShutdown = 1023, Prop_ContainsProximitySensor = 1025,

@@ -1,6 +1,6 @@
 // The window: installs both parts, shows what is connected and holds the common settings. The work is done by pc\*.ps1 and headset\install.ps1.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Reflection; using System.Text.RegularExpressions; using System.Threading; using System.Windows; using System.Windows.Controls; using System.Windows.Controls.Primitives; using System.Windows.Media; using System.Windows.Shapes; using System.Windows.Threading;
-[assembly: AssemblyTitle("Neo 3 Link")] [assembly: AssemblyProduct(Pc.Name)] [assembly: AssemblyCompany(Pc.Author)] [assembly: AssemblyVersion("1.0.0.13")] [assembly: AssemblyInformationalVersion(Pc.Version)]
+[assembly: AssemblyTitle("Neo 3 Link")]
 
 class State { // read in the background, shown by Show()
   public bool SteamVR, PicoLink /* installed */, PicoLinkRuns, Installed, Current, PicoBack, Cable, Dp, VrRuns; public string Adb, Usb = "" /* "", many, unauthorized, offline, device */, App = "", AppSeen = ""; public bool AutoDp, NotNeo; public int Rate /* of the headset's display, 0 unknown */; public string Xr = "" /* what is set as OpenXR runtime instead of SteamVR */;
@@ -35,18 +35,19 @@ class Win {
     Btn("pcButton").Click += (o, e) => pcDo(); Btn("hmdButton").Click += (o, e) => hmdDo();
     Btn("hmdSelf").Click += (o, e) => BySelf();
     Btn("play").Click += (o, e) => { Pc.StartSteamVR(); wake.Set(); }; Btn("again").Click += (o, e) => Vr("Restarting SteamVR...", Pc.RestartSteamVR); Btn("exit").Click += (o, e) => Vr("Closing SteamVR...", Pc.StopSteamVR);
-    Btn("xr").Click += (o, e) => { var t = new Thread(() => { try { Pc.XrSteamVR(); } catch (System.ComponentModel.Win32Exception) { /* permission refused */ } Tray.Log("OpenXR runtime: " + (Pc.XrOther() == "" ? "SteamVR" : Pc.XrOther())); wake.Set(); }); t.IsBackground = true; t.Start(); };
-    Btn("reset").Click += (o, e) => { if (!Ask("Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini.")) return; Pc.Reset(); Fill(); Tray.Log("settings reset"); Show(s); };
+    Btn("xr").Click += (o, e) => { var t = new Thread(() => { try { Pc.XrSteamVR(); } catch (System.ComponentModel.Win32Exception) { /* permission refused */ } Starter.Log("OpenXR runtime: " + (Pc.XrOther() == "" ? "SteamVR" : Pc.XrOther())); wake.Set(); }); t.IsBackground = true; t.Start(); };
+    Btn("reset").Click += (o, e) => { if (!Ask("Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini.")) return; Pc.Reset(); Fill(); Starter.Log("settings reset"); Show(s); };
     Btn("hidden").Click += (o, e) => Process.Start(Pc.Tool("n3ldp_hidden.exe")); Btn("mirror").Click += (o, e) => Tool("n3ldp_mirror.exe"); Btn("ini").Click += (o, e) => Process.Start("notepad.exe", "\"" + Pc.Ini + "\"");
     Btn("update").Click += (o, e) => { if (Update.Known != "") Update.Page(); else LookForUpdate(true); }; Btn("newsGet").Click += (o, e) => Update.Page(); Btn("newsLater").Click += (o, e) => { later = true; ShowUpdate(""); };
     Switched(Get<CheckBox>("updates"), on => { Update.Auto = on; ShowUpdate(""); if (on) LookForUpdate(false); }); ShowUpdate("");
     foreach (var n in new[] { "kofi", "sponsor" }) { var link = Btn(n); link.Click += (o, e) => Process.Start((string)link.ToolTip); }
     Btn("guide").Click += (o, e) => Process.Start(Pc.Guide + "#readme"); Btn("help").Click += (o, e) => Process.Start(Pc.Guide + "/issues");
-    Btn("offPc").Click += (o, e) => { if (Ask("Take the driver out of SteamVR" + (Pc.HasPicoLink ? " and put PICO Link's driver back" : "") + "?\n\nYour settings and the driver's files stay in " + Pc.Target + ". You can delete that folder afterwards.")) Work("Removing from this PC", l => { Tray.Stop(); int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l); if (r == 0) Pc.Forget(); return r; }); };
+    Btn("offPc").Click += (o, e) => { if (Ask("Take the driver out of SteamVR" + (Pc.HasPicoLink ? " and put PICO Link's driver back" : "") + "?\n\nYour settings and the driver's files stay in " + Pc.Target + ". You can delete that folder afterwards.")) Work("Removing from this PC", l => { Starter.Stop(); int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l); if (r == 0) Pc.Forget(); return r; }); };
     Btn("offHmd").Click += (o, e) => { if (Ask("Remove the app from the headset?\n\nThe headset has to be connected by USB.")) Work("Removing from the headset", l => Pc.Script(@"headset\install.ps1", "-Uninstall", l)); };
-    var auto = Get<CheckBox>("auto"); Switched(auto, on => { Pc.AutoStart = on; if (on) Tray.Launch(); else Tray.Stop(); });
+    var auto = Get<CheckBox>("auto"); Switched(auto, on => { Pc.AutoStart = on; if (on) Starter.Launch(); else Starter.Stop(); });
     Slide("photons", "vsyncToPhotonsMs", v => { Text("photonsText").Text = Num(v) + " ms"; });
     Slide("scale", "renderScale", v => { Text("scaleText").Text = v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "  (" + Eye(v) + ")"; Text("scaleHelp").Text = "Raises the resolution per eye that SteamVR calls 100%. Default is 1.5. " + (v > 2.01 ? "Above 2.0 the gain is small and many games run out of graphics memory. " : "") + "In SteamVR, set Render Resolution to Custom and 100%, not Auto. Restart SteamVR to use a change."; });
+    Switched(Get<CheckBox>("desktop"), on => Pc.Set(Pc.Ini, "desktopAtStart", on ? "1" : "0"));
     Switched(Get<CheckBox>("pads"), on => Pc.Set(Pc.Ini, "picoControllers", on ? "1" : "0"));
     foreach (var p in Pages) { string page = p; Get<RadioButton>("nav" + p).Checked += (o, e) => { foreach (var q in Pages) Get<StackPanel>("page" + q).Visibility = q == page ? Visibility.Visible : Visibility.Collapsed; }; }
     foreach (int hz in new[] { 72, 90 }) { int h = hz; Get<RadioButton>("hz" + h).Checked += (o, e) => { if (!filling) SetRate(h); }; }
@@ -55,7 +56,7 @@ class Win {
     Btn("gestures").Click += (o, e) => { if (hands == null) hands = Gestures(); if (hands.Owner == null) hands.Owner = w; hands.Show(); hands.Activate(); };
     Small("pictureMore", "Sharpening", "sharpness", 0, 100, 5, 0, 100, " %"); Small("pictureMore", "Brightness", "brightness", 50, 150, 5, 1, 100, " %"); Small("pictureMore", "Contrast", "contrast", 50, 150, 5, 1, 100, " %");
     Small("pictureMore", "Saturation", "saturation", 0, 200, 5, 1, 100, " %"); Small("pictureMore", "Vibrance", "vibrance", -100, 100, 5, 0, 100, " %");
-    Small("tracking", "Smoothing", "controllerSmoothMs", 0, 200, 5, 60, 1, " ms"); Small("tracking", "Sensitivity", "controllerSensitivity", 25, 300, 5, 1, 100, " %"); Small("tracking", "Fast lead", "controllerExtraMs", 0, 40, 1, 0, 1, " ms"); Small("depth", "Eye depth", "eyeDepthMm", 0, 60, 1, 38, 1, " mm");
+    Small("tracking", "Smoothing", "controllerSmoothMs", 0, 200, 5, 60, 1, " ms"); Small("tracking", "Sensitivity", "controllerSensitivity", 25, 300, 5, 1, 100, " %"); Small("tracking", "Fast lead", "controllerExtraMs", 0, 40, 1, 0, 1, " ms"); Small("depth", "Eye depth", "eyeDepthMm", 0, 60, 1, 38, 1, " mm"); Small("room", "Floor height", "floorHeightCm", -30, 30, 1, 0, 1, " cm");
     w.MaxHeight = SystemParameters.WorkArea.Height;
     w.SourceInitialized += (o, e) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(w).Handle).AddHook(Hook);
     w.Activated += (o, e) => { Fill(); usb = true; wake.Set(); }; w.Closing += (o, e) => closed = true; w.Closed += (o, e) => wake.Set(); Fill();
@@ -114,12 +115,12 @@ class Win {
   }
   void Ready(bool on) { foreach (var p in new[] { "Picture", "Tracking", "Advanced" }) Get<StackPanel>("page" + p).IsEnabled = on; Get<Border>("files").IsEnabled = on; }
   string vr = ""; // while SteamVR is being closed or restarted
-  void Vr(string what, Action a) { if (vr != "") return; vr = what; Tray.Log(what); Show(s); var t = new Thread(() => { try { a(); } catch (Exception e) { Tray.Log(e.Message); } w.Dispatcher.BeginInvoke((Action)(() => { vr = ""; wake.Set(); })); }); t.IsBackground = true; t.Start(); }
+  void Vr(string what, Action a) { if (vr != "") return; vr = what; Starter.Log(what); Show(s); var t = new Thread(() => { try { a(); } catch (Exception e) { Starter.Log(e.Message); } w.Dispatcher.BeginInvoke((Action)(() => { vr = ""; wake.Set(); })); }); t.IsBackground = true; t.Start(); }
   int asked, missed; bool taken; DateTime askedAt; // the refresh rate just chosen, until the headset has left DisplayPort mode
   bool Changing { get { return asked != 0 && taken && s.Rate > 0 && s.Rate != asked && (DateTime.UtcNow - askedAt).TotalSeconds < 15; } }
-  void SetRate(int hz) { missed = 0; asked = hz; askedAt = DateTime.UtcNow; taken = Environment.GetEnvironmentVariable("N3LDP_TARGET") != null || Headset.SetRate(hz); /* tests leave the headset alone */ if (taken && Environment.GetEnvironmentVariable("N3LDP_TARGET") == null) Repeat(hz, s.Rate > 0); Tray.Log("asked the headset for " + hz + " Hz: " + (taken ? "sent" : "failed")); if (taken) Pc.Set(Pc.Ini, "displayFrequency", hz.ToString()); Show(s); wake.Set(); }
+  void SetRate(int hz) { missed = 0; asked = hz; askedAt = DateTime.UtcNow; taken = Environment.GetEnvironmentVariable("N3LDP_TARGET") != null || Headset.SetRate(hz); /* tests leave the headset alone */ if (taken && Environment.GetEnvironmentVariable("N3LDP_TARGET") == null) Repeat(hz, s.Rate > 0); Starter.Log("asked the headset for " + hz + " Hz: " + (taken ? "sent" : "failed")); if (taken) Pc.Set(Pc.Ini, "displayFrequency", hz.ToString()); Show(s); wake.Set(); }
   void Repeat(int hz, bool dp) { // one message can get lost, seen right after SteamVR was closed. The same rate again does nothing, so repeat until the headset leaves DisplayPort mode.
-    var t = new Thread(() => { int n = 1; for (; n < (dp ? 30 : 10) && asked == hz && !closed; n++) { Thread.Sleep(200); if (dp && Headset.Rate() == 0) break; if (!Headset.SetRate(hz)) break; } Tray.Log("asked " + n + " times for " + hz + " Hz"); wake.Set(); }); t.IsBackground = true; t.Start();
+    var t = new Thread(() => { int n = 1; for (; n < (dp ? 30 : 10) && asked == hz && !closed; n++) { Thread.Sleep(200); if (dp && Headset.Rate() == 0) break; if (!Headset.SetRate(hz)) break; } Starter.Log("asked " + n + " times for " + hz + " Hz"); wake.Set(); }); t.IsBackground = true; t.Start();
   }
   void ShowRate() {
     bool fresh = (DateTime.UtcNow - askedAt).TotalSeconds < 15; if (asked != 0 && s.Rate > 0 && !fresh) { missed = s.Rate != asked ? asked : 0; asked = 0; } // DisplayPort mode runs again, or still
@@ -148,7 +149,7 @@ class Win {
     filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Number("vsyncToPhotonsMs", 14); Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
     foreach (var sl in small) { var t = (object[])sl.Tag; sl.Value = Pc.Number((string)t[0], (double)t[1]) * (double)t[2]; } bool bare = Pc.Get(Pc.Ini, "handTracking", "0") != "0"; Get<CheckBox>("handsOn").IsChecked = bare; HandsOn(bare); Get<CheckBox>("handPads").IsChecked = Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0";
     foreach (var b in choices) { var t = (string[])b.Tag; b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1]; }
-    foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; Get<CheckBox>("updates").IsChecked = Update.Auto; filling = false;
+    foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("desktop").IsChecked = Pc.Get(Pc.Ini, "desktopAtStart", "0") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; Get<CheckBox>("updates").IsChecked = Update.Auto; filling = false;
   }
 
   public void Show(State n) {
@@ -166,14 +167,14 @@ class Win {
     else if (!here) Step("hmd", s.AppSeen == Pc.AppVersion ? Good : Off, s.AppSeen == Pc.AppVersion ? old + "Open it before you start DisplayPort mode, and again after every restart of the headset." : old + "Connect the headset by USB, without starting DisplayPort mode, and turn on USB debugging. Or install the app yourself, without USB debugging.", "Check again", Again);
     else if (s.NotNeo) Step("hmd", Wait, "The connected device is not a Pico Neo 3 Link.", "Check again", Again);
     else if (s.App != Pc.AppVersion) Step("hmd", s.App == "" ? Off : Wait, s.App == "" ? "Connected. The app sends touch and body tracking to SteamVR." : "Connected. The app on the headset is an older version.", s.App == "" ? "Install" : "Update", InstallHmd, true);
-    else if (s.AutoDp) Step("hmd", Wait, "The app is installed, but PICO Link turns the headset black as soon as the cable is plugged in, before you can open it. In the headset open PICO Link, choose the gear and turn off \"Auto-Start PICO Link\".", "Check again", Again);
+    else if (s.AutoDp) Step("hmd", Wait, "The app is installed, but PICO Link's automatic start is on. The headset can go black before you confirm your boundary or open the app. In the headset open PICO Link, choose the gear and turn off \"Auto-Start PICO Link\".", "Check again", Again);
     else Step("hmd", Good, "The app is installed. Open it before you start DisplayPort mode, and again after every restart of the headset.", "Install again", InstallHmd);
 
     Dot("cableDot", s.Cable ? Good : Off); Dot("dpDot", s.Dp ? Good : Off); Dot("vrDot", s.VrRuns ? Good : Off); // --- play
-    Text("playText").Text = vr != "" ? vr : s.VrRuns ? "Have fun! Restart and Exit also close the game. To leave DisplayPort mode, exit SteamVR and press the top button on the right side of the headset." : s.Dp ? "The headset is black until SteamVR runs." : s.Cable ? "In the headset open \"Neo 3 Link touch and trackers\" and choose \"Start DisplayPort mode\"." : "Plug the DisplayPort cable into the headset and the graphics card.";
+    Text("playText").Text = vr != "" ? vr : s.VrRuns ? "Restart and Exit also close the game. No boundary, touch, hands or trackers? Press the top button on the right side of the headset, confirm your boundary, open our app and start DisplayPort mode again. SteamVR can stay open." : s.Dp ? "The headset is black until SteamVR runs." : s.Cable ? "In the headset open \"Neo 3 Link touch and trackers\" and choose \"Start DisplayPort mode\"." : "Plug the DisplayPort cable into the headset and the graphics card.";
     bool on = s.VrRuns || vr != ""; Btn("play").Visibility = on ? Visibility.Collapsed : Visibility.Visible; Get<StackPanel>("running").Visibility = on ? Visibility.Visible : Visibility.Collapsed; Get<StackPanel>("running").IsEnabled = vr == "" && !busy;
     Dot("xrDot", s.Xr == "" ? Good : Wait); Btn("xr").Visibility = s.Xr == "" ? Visibility.Collapsed : Visibility.Visible; Text("xrText").Text = s.Xr == "" ? "SteamVR. That is right for this headset." : "Now set to " + s.Xr + ", so many games won't find this headset. Windows asks for permission to change it.";
-    Btn("play").IsEnabled = ok && !s.VrRuns && !busy && !Changing; Btn("offPc").IsEnabled = s.Installed && !busy; Btn("offHmd").IsEnabled = Btn("hmdSelf").IsEnabled = !busy; Get<CheckBox>("auto").IsEnabled = s.Installed && !busy;
+    Btn("play").IsEnabled = ok && !s.VrRuns && !busy && !Changing; Btn("offPc").IsEnabled = s.Installed && !busy; Btn("offHmd").IsEnabled = Btn("hmdSelf").IsEnabled = !busy; Get<CheckBox>("auto").IsEnabled = Get<CheckBox>("desktop").IsEnabled = s.Installed && !busy;
     Ready(s.Installed && File.Exists(Pc.Ini)); ShowRate();
   }
   void Step(string n, Brush dot, string text, string button, Action a, bool main = false) {
@@ -188,7 +189,7 @@ class Win {
       if (Environment.GetEnvironmentVariable("N3LDP_TARGET") == null) Process.Start("explorer.exe", "/select,\"" + f + "\""); // not in tests
     } catch (Exception e) { MessageBox.Show(w, e.Message, "Neo 3 Link", MessageBoxButton.OK, MessageBoxImage.Warning); }
   }
-  void InstallPc() { Work("Installing on this PC", l => { bool tray = Tray.Alive; Tray.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "' -PicoLink '" + Pc.PicoLink.Replace("'", "''") + "'", l); if (r == 0) { Pc.Keep(); l("This window is now on the desktop and in the Start menu: Neo 3 Link. You can delete the unpacked download."); if (Pc.AutoStart) Pc.AutoStart = true; } Tray.Log("installed from the window, " + Pc.Version + ": " + r); if (tray && Pc.AutoStart) Tray.Launch(); return r; }); }
+  void InstallPc() { Work("Installing on this PC", l => { bool tray = Starter.Alive; Starter.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "' -PicoLink '" + Pc.PicoLink.Replace("'", "''") + "'", l); if (r == 0) { Pc.Keep(); l("This window is now on the desktop and in the Start menu: Neo 3 Link. You can delete the unpacked download."); if (Pc.AutoStart) Pc.AutoStart = true; } Starter.Log("installed from the window, " + Pc.Version + ": " + r); if (tray && Pc.AutoStart) Starter.Launch(); return r; }); }
   void InstallHmd() { Work("Installing on the headset", l => Pc.Script(@"headset\install.ps1", "", l)); }
 
   void Work(string title, Func<Action<string>, int> job) {
@@ -197,7 +198,7 @@ class Win {
     var th = new Thread(() => { int r; try { r = job(line); } catch (Exception e) { line(e.Message); r = 1; } w.Dispatcher.BeginInvoke((Action)(() => { log.Text += r == 0 ? "Finished." : "It did NOT finish. See the message above."; log.Foreground = r == 0 ? Light : Wait; Get<ScrollViewer>("logScroll").ScrollToEnd(); busy = false; jobs++; Fill(); Again(); })); }); th.IsBackground = true; th.SetApartmentState(ApartmentState.STA); th.Start();
   }
 
-  string noted = ""; void Note(State n) { string t = (n.Cable ? "cable in" : "cable out") + (n.Dp ? ", DisplayPort mode on" : ", DisplayPort mode off") + (n.Rate > 0 ? ", " + n.Rate + " Hz" : "") + (n.VrRuns ? ", SteamVR runs" : ""); if (t != noted) { noted = t; Tray.Log("window: " + t); } }
+  string noted = ""; void Note(State n) { string t = (n.Cable ? "cable in" : "cable out") + (n.Dp ? ", DisplayPort mode on" : ", DisplayPort mode off") + (n.Rate > 0 ? ", " + n.Rate + " Hz" : "") + (n.VrRuns ? ", SteamVR runs" : ""); if (t != noted) { noted = t; Starter.Log("window: " + t); } }
   volatile int jobs; // finished installs, repairs and removals
   void Loop() { // looks every 2 seconds; asks the headset over USB only when something was plugged in or the window came to the front
     int seen = 0;
@@ -209,15 +210,15 @@ class Win {
   }
 
   [STAThread] static int Main(string[] a) {
-    if (a.Length > 0 && a[0] == "--tray") { Tray.Main_(); return 0; }
-    if (a.Length > 0 && a[0] == "--install") { bool tray = Tray.Alive; Others(true); Tray.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", x => Tray.Log(x)); try { if (r == 0) Pc.Keep(); } catch (Exception e) { Tray.Log(e.Message); r = 1; } Tray.Log("install: " + r); if (tray && Pc.AutoStart) Tray.Launch(); return r; } // without the window
+    if (a.Length > 0 && a[0] == "--tray") { if (Pc.AutoStart) { Pc.AutoStart = true; Starter.Launch(); } return 0; } // how Windows started the helper up to beta 13
+    if (a.Length > 0 && a[0] == "--install") { bool tray = Starter.Alive; Others(true); Starter.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", x => Starter.Log(x)); try { if (r == 0) { Pc.Keep(); if (Pc.AutoStart) Pc.AutoStart = true; } } catch (Exception e) { Starter.Log(e.Message); r = 1; } Starter.Log("install: " + r); if (tray && Pc.AutoStart) Starter.Launch(); return r; } // without the window
     if (a.Length > 0 && a[0] == "--exit-steamvr") { Pc.StopSteamVR(); return Pc.SteamVRRuns ? 1 : 0; } if (a.Length > 0 && a[0] == "--restart-steamvr") { Pc.RestartSteamVR(); return Pc.SteamVRRuns ? 0 : 1; }
     if (a.Length > 1 && a[0] == "--rate") { int hz; return int.TryParse(a[1], out hz) && Headset.SetRate(hz) ? 0 : 1; }
     if (a.Length > 1 && a[0] == "--seen") { File.WriteAllText(a[1], Headset.Seen()); return 0; }
     if (a.Length > 0 && a[0].StartsWith("--test")) return Test.Run(a);
     bool first; using (var m = new Mutex(true, "n3ldp-window", out first)) {
       if (!first) { if (Others(false)) return 0; try { if (!m.WaitOne(5000)) return 1; } catch (AbandonedMutexException) { } } // a newer download takes over from an older window
-      if (Pc.Installed && Pc.AutoStart) Tray.Launch(); // switched on but not running, for example after an installation from the command line
+      if (Pc.Installed && Pc.AutoStart) Starter.Launch(); // switched on but not running, for example after an installation from the command line
       var win = new Win(); win.Show(new State { SteamVR = true, PicoLink = Pc.HasPicoLink, Installed = Pc.Installed, Current = true, AppSeen = Pc.Get(Pc.Own, "headsetApp", "") }); var t = new Thread(win.Loop); t.IsBackground = true; t.Start(); win.LookForUpdate(false); new Application().Run(win.w); m.ReleaseMutex(); return 0;
     }
   }

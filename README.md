@@ -2,148 +2,123 @@
 
 # Neo 3 Link Community DisplayPort driver
 
-**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** It adds the touch controls PICO's software leaves out, steadier tracking, controllers that sit where you hold them, and full body tracking. No root needed, and the picture is still sent straight to the headset's panel, not streamed.
+**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body trackers, experimental hand tracking and your boundary to SteamVR.
 
-> **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
-
-**[⬇ Download](../../releases/tag/v1.0.0-beta.13)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 14](../../releases/tag/v1.0.0-beta.14)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
 | **Touch** on sticks, buttons, triggers and thumb rests | missing | works in games |
-| **Full body tracking** with PICO Motion Trackers | missing | SteamVR trackers |
+| **Body tracking** with PICO Motion Trackers | missing | SteamVR trackers |
 | **Quick head movements** | the world shakes along | much steadier |
-| **Controllers in SteamVR and games** | drawn too far forward | where you hold them |
-| **Your thumb in games** | does not follow your touch | on the stick, button or thumb rest you touch |
-| **Refresh rate and resolution** | PICO Link, files to edit | in one window |
+| **Controllers and thumbs in games** | out of place | where you hold and touch |
 
-**New in beta 13:** a more natural view. Your eyes sit 38 mm further back in the virtual world, so close things should stay in place better when you nod, and there is a slider to adjust it. New since beta 12: the [mirror window](#mirror-window), a steady picture for videos and OBS. [All changes](../../releases/tag/v1.0.0-beta.13)
-
-## What you need
-
-- **Pico Neo 3 Link** with its DisplayPort cable, on the same home network as your PC
-- **Windows 10 or 11** with **SteamVR**, started at least once. You don't need PICO Link on the PC and can uninstall it. On a Steam Deck or another Linux PC, see the experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has run once on my Steam Deck
+> **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
 ## Install
 
-1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.13), right-click it and choose **Extract All**.
+You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
+
+1. Download the [zip](../../releases/tag/v1.0.0-beta.14), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
-4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
+4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
+
+**No USB debugging?** Download `Neo3Link-headset-app-….apk` from the same page in the headset's browser, then install it in **File Manager > APKs**.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.13) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
-
 ## Play
 
-1. In the headset, open **Neo 3 Link touch and trackers**. Do this again after every restart of the headset.
-2. Plug in the DisplayPort cable, press **Start DisplayPort mode** and choose **Turn On**. The headset goes black.
-3. Press **Start SteamVR** in the window on your PC, or switch on that it starts by itself.
-
-While SteamVR runs, the same place has **Restart SteamVR** and **Exit SteamVR**. Both also close the game.
+1. **Boundary:** confirm or draw it in the headset. SteamVR takes it over, floor included.
+2. **Headset app:** open **Neo 3 Link touch and trackers**, again after every restart of the headset.
+3. **DisplayPort mode:** plug in the cable, press **Start DisplayPort mode** in the app and choose **Turn On**. The headset goes black.
+4. **SteamVR:** start it. If the headset stays black, press **Restart SteamVR** in the PC window.
 
 To leave DisplayPort mode, press the top button on the right side of the headset.
 
-**Turn off PICO Link's automatic start in the headset**, or it goes black before you can open the app: **PICO Link > gear > Auto-Start PICO Link**. Also leave **Turn on automatically next time** unticked.
+**Body trackers:** press **Set up trackers** in the app and calibrate before step 3.
 
-**Body tracking:** pair your Motion Trackers, press **Set up trackers** in the app and calibrate. Then start DisplayPort mode.
+**What has to be running?** Only SteamVR and the headset app. The PC window is for installing, settings and restarting SteamVR, and can stay closed. You can also let it start SteamVR for you: a small program, **Neo 3 Link Auto-Start** in Task Manager, then waits for the headset.
 
-![The app on the headset](docs/headset-app.png)
+### Went straight to a black screen?
+
+That is PICO Link's automatic start in the headset. With the cable plugged in, it goes into DisplayPort mode at power-on, before you can confirm your boundary or open our app. **Turn it off:** **PICO Link > gear > Auto-Start PICO Link**, and leave **Turn on automatically next time** unticked.
+
+| | Straight to black | Boundary confirmed and app opened first |
+|---|---|---|
+| Picture, tracking, buttons | ✅ | ✅ |
+| Your boundary and floor | ❌ the last ones, maybe in the wrong place | ✅ |
+| Hand tracking, gestures, body trackers | ❌ | ✅ |
+| Touch | only on rooted headsets | ✅ |
+
+**Already in there?** SteamVR can stay open:
+
+1. Press the top button on the right side of the headset.
+2. Confirm your boundary. The headset doesn't ask if you've switched it off in the developer settings.
+3. Open the app and press **Start DisplayPort mode**. Flashes and coloured static are normal until the picture is back.
 
 ## Mirror window
 
-Shows your game on the monitor without the shaking of your head. On the **Picture** page of the PC window, press **Open** next to **Mirror window**. The picture in your headset isn't changed.
+Shows and records your game without the shaking of your head. The picture in your headset isn't changed. Open it on the **Picture** page of the PC window.
 
 ![The same head movement, as the game draws it and in the mirror window](docs/mirror-steady.webp)
 
-*The same head movement twice, recorded with the mirror in a test scene with a simulated head: left as the game draws it, right with Steady at 100% and Straight horizon on.*
+*The same simulated head movement twice: left as the game draws it, right with Steady at 100% and Straight horizon on.*
 
 | You want to | Set |
 |---|---|
-| Record a video for YouTube | **Wide**, Steady 50 to 100%, then **Record** (1920 x 1080, 60 fps) |
-| Make a Short, Reel or TikTok | **Tall**, then **Record** (1080 x 1920) |
-| Stream with OBS | add a **Window Capture** and pick **Neo 3 Link mirror** |
-| Keep the picture level when you tilt your head | **Straight horizon**. It shows a little less at the sides |
-| Make it calmer in fast games | **View** at 80 or less: more spare picture to steady with |
-| Be heard over the game | lower **Game volume**, or raise **Mic volume** up to 200% |
-| Check the frame time without a display in the headset | **Frame time** |
-| Let others watch on the monitor | double-click the picture for full screen |
+| Record for YouTube | **Wide**, Steady 50 to 100%, **Record** |
+| Make a Short, Reel or TikTok | **Tall**, **Record** |
+| Stream with OBS | a **Window Capture** of **Neo 3 Link mirror** |
+| Keep the picture level | **Straight horizon** |
+| Be heard over the game | **Game volume** down or **Mic volume** up |
 
 ![The mirror window and its controls](docs/mirror-window.jpg)
 
-![Wide, square and tall](docs/mirror-shapes.jpg)
-
-**Keys:** **R** records, **P** takes a photo, **F11** is full screen, and a right-click hides the controls. Videos and photos are in **Videos > Neo 3 Link**. Recording uses a little graphics card time.
+**R** records, **P** takes a photo, **F11** is full screen, a right-click hides the controls. Files are in **Videos > Neo 3 Link**.
 
 ## Settings
 
-The window on your PC has a page for each area. Most settings work at once, also while you play.
+In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link**. Most work while you play.
 
-**Picture**
-- **Sharpness and colour** (Windows only): sharpening, brightness, contrast, saturation and vibrance. They use a little graphics card time once you move one.
-- **Hidden area:** stops games drawing the edges you can't see through the lenses. Start a game first and press **Adjust**. Press **Save and close** when it looks right, then restart the game. You can also use the slider in SteamVR's **Settings > Neo 3 Link**: a green ring shows the size while you move it.
-- **Mirror window:** a steady picture of your game on the monitor. [See what it can do](#mirror-window).
+| Page | What's there |
+|---|---|
+| **Home** | Start SteamVR with DisplayPort mode, show your desktop when SteamVR starts |
+| **Picture** | Sharpness and colour, mirror window, and **Hidden area**, which stops games drawing edges you can't see |
+| **Tracking** | Hand tracking and what each gesture does, body trackers, floor height, other controllers instead of PICO's |
+| **System** | OpenXR runtime (has to be SteamVR), updates, reset, remove |
+| **Advanced** | Controller movement, picture timing, eye depth, resolution, 72 or 90 Hz |
 
-**Tracking**
-- **Use the PICO controllers:** switch this off to play with other controllers, and restart SteamVR once. Line up the two tracking systems first, for example with OpenVR Space Calibrator.
-- **Hand tracking (experimental):** switch it on, open the headset app and put the controllers down. Games such as VRChat get every finger. For games that only know controllers, switch on **Hands act as controllers**: pinch is the trigger, a fist is the grip, there is no thumbstick.
-- **Hand gestures:** turn your right palm to your face and pinch for SteamVR's menu. Here you can choose what each pinch does: menu, recentre, screenshot, mute the microphone or nothing.
-- **Body trackers:** hips, feet, knees, chest and elbows.
+**Hand tracking:** switch it on once, then put the controllers down. For games that only know controllers, switch on **Hands act as controllers**. Turn your right palm to your face and pinch for SteamVR's menu.
 
-**System**
-- **OpenXR runtime:** has to be SteamVR, or many games won't find this headset. If another program changed it, **Use SteamVR** sets it back.
-- **Settings file and Reset to defaults:** a reset keeps your old values in a file next to it.
-- **Tell me about new versions:** the window asks GitHub when it opens, and the helper next to the clock once a day. **Check for updates** at the bottom left asks right away. You download and install a new version yourself.
-- **Remove the driver,** from the PC or the headset.
-
-**Advanced**
-- **Controller movement:** smoothing, sensitivity and fast lead.
-- **Picture timing:** experimental, the default is 14 ms.
-- **Eye depth:** how far your eyes are behind the point the headset tracks. The default is 38 mm. Nod at something close, such as a controller on your knee: with the right value it stays still. 0 gives the view of beta 12 and older.
-- **Resolution:** what SteamVR calls 100%. The default is 1.5, and few PCs can run games above 2.0. In SteamVR, set **Render Resolution** to **Custom** and 100%, not **Auto**.
-- **Refresh rate:** 72 or 90 Hz. The headset leaves DisplayPort mode to change it, so start that again.
-
-**In the headset:** SteamVR's **Settings > Neo 3 Link** has most of these too, plus sound, vibration strength and length, and stick dead zone. Picture timing, eye depth and resolution only show there with SteamVR's advanced settings on.
-
-**Buttons:** in SteamVR's menus, hold the **PICO button** to recentre and the **menu button** to take a screenshot. On rooted headsets, the headset's own PICO and select buttons work too.
-
-![Choosing what hand gestures do](docs/gestures.png)
-
-![Adjusting the hidden area](docs/hidden-area.png)
+**Resolution:** set SteamVR's **Render Resolution** to **Custom** and 100%, not **Auto**.
 
 ## Something wrong?
 
 | What you see | What to do |
 |---|---|
-| The headset stays black | Start SteamVR, or press the top button on the right side of the headset to go back. |
-| No touch, but the picture is fine | Open the app in the headset again. Headset and PC have to be on the same network. |
+| The headset stays black | Press **Restart SteamVR** in the PC window. The second start usually works. |
+| No boundary, touch, hands or trackers | [Confirm the boundary and open the app](#went-straight-to-a-black-screen). Headset and PC have to be on the same network. |
 | No sound, or it drops out of DisplayPort mode | Restart the headset. |
-| Trackers are missing or frozen | Check in the app that they are connected and calibrated. |
-| Touch or tracking went back to how it was | PICO Link is still on your PC and put its own driver back. Uninstall it, or close it, then close SteamVR and press **Repair**. |
-| Windows uses the headset as a second monitor | Start SteamVR once. It takes the headset off the desktop again. |
-| It stays a monitor, or SteamVR says error 306 | Close SteamVR and press **Install again** under "This PC". |
-| A recording shakes more than the picture in the headset | A game's own window shows what the game drew, and the headset corrects it once more. Record with the **Mirror window** instead: it takes the shaking out. Your headset's picture stays the same. |
-| Hands or lasers shake while the controllers vibrate | In SteamVR's **Settings > Neo 3 Link**, make **Vibration length** shorter. |
-| Hands sit wrong in games where you set your own offsets with PICO Link | Set those offsets back in the game, or put `gameGrip = 1` in the settings file. |
-| A thumb stays down in games | Take the controller's battery out for 10 seconds. |
+| Windows uses the headset as a monitor, or SteamVR says error 306 | Start SteamVR once. If that doesn't help, close it and press **Install again** under "This PC". |
+| Touch or tracking went back to how it was | PICO Link on the PC put its own driver back. Uninstall it or close it, close SteamVR and press **Repair**. |
 | A game doesn't start in the headset | Check **OpenXR runtime** on the **System** page. |
-| The picture or controllers feel wrong after changing settings | Press **Reset to defaults**. |
-| SteamVR's **Field of View** slider for a game does nothing | That is a fault in SteamVR, with every headset. This driver works around it while it runs. |
-| Half of the right eye and the whole left eye are black | This happened up to beta 8 with **Hidden area** on. Install the newest version, or move the slider to the right and restart SteamVR. |
-| Black corners in a game | On the **Picture** page press **Adjust** next to **Hidden area** and move the slider to the right. |
+| Black corners in a game | **Picture** page: move **Hidden area** to the right. |
+| Hands shake while the controllers vibrate | Make **Vibration length** shorter in SteamVR's **Settings > Neo 3 Link**. |
+| A thumb stays down in games | Take the controller's battery out for 10 seconds. |
+| Hands sit wrong where you set your own offsets with PICO Link | Set them back in the game, or put `gameGrip = 1` in the settings file. |
+| It feels wrong after changing settings | Press **Reset to defaults**. |
 
 Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` from `C:\Program Files (x86)\Steam\logs\vrserver.txt`. The rest of that file contains your Windows user name.
 
-**Remove it:** close SteamVR and on the **System** page choose **From this PC** and **From the headset**. PICO Link's driver is put back if PICO Link is installed.
-
 ## Good to know
 
-- **Rooted headset (Magisk):** the installer adds a helper that sends touch through the cable instead of Wi-Fi. Choose **Grant** when Magisk asks.
-- **Privacy:** while you play, the app sends touch, button, hand and position data to your PC over your home network. It isn't encrypted, and none of it goes to the internet. The PC window only asks GitHub for the list of versions, and you can switch that off on the **System** page.
-- **Not supported:** the Neo 3 Pro and PICO's Business Streaming. AMD graphics cards are untested.
-- **Tested with:** one rooted headset (system 5.13.7.0) and one without root, 72 and 90 Hz, Windows 11 and an RTX 3080 Ti.
-- **Source:** everything is in [`src`](src) and built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs), so people can see who made it.
+- **Rooted headset:** choose **Grant** when Magisk asks. Touch then goes through the cable instead of Wi-Fi.
+- **Privacy:** the app sends touch, button, hand and position data to your PC over your home network, unencrypted. Nothing goes to the internet, except that the PC window asks GitHub for new versions. You can switch that off.
+- **Tested with:** one rooted headset and one without root, Windows 11, RTX 3080 Ti. AMD cards are untested. The Neo 3 Pro and Business Streaming aren't supported.
+- **Linux:** there's an experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has run once on my Steam Deck.
+- **Source:** [`src`](src), built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs).
 
 **Like it?** You can support my work on [Ko-fi](https://ko-fi.com/virtuallyreal) or [GitHub Sponsors](https://github.com/sponsors/GmoLargey).
 

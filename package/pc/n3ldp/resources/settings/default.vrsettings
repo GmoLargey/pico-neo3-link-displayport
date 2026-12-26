@@ -11,6 +11,8 @@
   "bodyChest": false,
   "bodyElbows": false,
   "headsetSound": true,
+  "desktopAtStart": false,
+  "floorHeight": 0,
   "ignoreStuckThumb": true,
   "vibrationPercent": 100,
   "vibrationLength": 40,
