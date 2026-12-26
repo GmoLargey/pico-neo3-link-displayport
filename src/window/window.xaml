@@ -90,6 +90,8 @@
       <Border Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel><TextBlock Style="{StaticResource Head}">Display</TextBlock>
         <DockPanel Margin="0,10,0,0"><TextBlock Width="130">Picture timing</TextBlock><TextBlock x:Name="photonsText" DockPanel.Dock="Right" Width="140" TextAlignment="Right"/><Slider x:Name="photons" Minimum="5" Maximum="30" SmallChange="0.5" LargeChange="1" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center"/></DockPanel>
         <TextBlock Style="{StaticResource Small}" Margin="130,2,0,0">Default is 14 ms. World moves with your head on quick turns: more. Against your head: less.</TextBlock>
+        <StackPanel x:Name="depth"/>
+        <TextBlock Style="{StaticResource Small}" Margin="130,2,0,0">Default is 38 mm. Nod at something close: with the right value it stays still.</TextBlock>
         <DockPanel Margin="0,12,0,0"><TextBlock Width="130">Resolution</TextBlock><TextBlock x:Name="scaleText" DockPanel.Dock="Right" Width="140" TextAlignment="Right"/><Slider x:Name="scale" Minimum="1" Maximum="4" SmallChange="0.1" LargeChange="0.1" TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center"/></DockPanel>
         <TextBlock x:Name="scaleHelp" Style="{StaticResource Small}" Margin="130,2,0,0"/>
         <DockPanel Margin="0,12,0,0"><TextBlock Width="130" VerticalAlignment="Center">Refresh rate</TextBlock><StackPanel Orientation="Horizontal"><RadioButton x:Name="hz72" GroupName="hz" Content="72 Hz"/><RadioButton x:Name="hz90" GroupName="hz" Content="90 Hz" Margin="8,0,0,0"/></StackPanel></DockPanel>
