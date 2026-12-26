@@ -220,6 +220,18 @@
     "advanced_only": true
    },
    {
+    "name": "/settings/driver_n3ldp/eyeDepth",
+    "type": "float",
+    "control": "slider",
+    "label": "Eye depth (mm, nod at something close: it should stay still)",
+    "min": "/driver_n3ldp/eyeDepth/min",
+    "max": "/driver_n3ldp/eyeDepth/max",
+    "detent": "/driver_n3ldp/eyeDepth/snap",
+    "step": 1,
+    "decimals": 0,
+    "advanced_only": true
+   },
+   {
     "name": "/settings/driver_n3ldp/renderResolution",
     "type": "float",
     "control": "slider",

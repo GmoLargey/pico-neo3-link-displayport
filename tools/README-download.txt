@@ -37,6 +37,11 @@ IMPORTANT
 NO SOUND, OR THROWN OUT OF DISPLAYPORT MODE?
   Restart the headset. PICO's sound system can get stuck after hours of use.
 
+NEW IN BETA 13
+  - A more natural view: your eyes sit 38 mm further back in the virtual world, so close things should stay in
+    place better when you nod or look around. Everything looks 38 mm further away than before.
+    To change it, use "Eye depth" on the "Advanced" page, also while you play. 0 is the view of beta 12.
+
 NEW IN BETA 12
   - New mirror window: a steady picture of your game for the monitor, videos and OBS. It can keep the horizon
     straight, record wide, square or tall with game and microphone sound, take photos and show the frame time.

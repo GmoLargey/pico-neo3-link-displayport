@@ -45,7 +45,7 @@ constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
 
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
-  bool tune, predictor, ctrlPredictor, calmRecordings; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask;
+  bool tune, predictor, ctrlPredictor, calmRecordings; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask, eyeDepth /* how far the eyes are behind the point the head's position is for */;
   V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, buzzFix, sound, pads, picture, hands, handPads; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
@@ -55,7 +55,7 @@ struct Settings {
     s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000; s.calmRecordings = c.num("calmRecordings", 0) != 0;
     s.tune = c.num("tuneWithControllers", 0) != 0; s.vsyncToPhotons = c.num("vsyncToPhotonsMs", 11) / 1000; s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
     s.headPrediction = c.num("headPrediction", 1); s.ctrlPrediction = c.num("controllerPrediction", 1); s.stickDeadzone = c.num("stickDeadzone", 0.04);
-    s.ipd = c.num("ipdMm", 0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 4.0); s.frequency = c.num("displayFrequency", 90);
+    s.ipd = c.num("ipdMm", 0) / 1000; s.eyeDepth = std::clamp(c.num("eyeDepthMm", 38), -30.0, 100.0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 4.0); s.frequency = c.num("displayFrequency", 90);
     s.fov = std::clamp(c.num("fovDegrees", 94), 60.0, 120.0); s.minHaptic = c.num("minHapticMs", 100) / 1000; s.maxHaptic = c.num("hapticMaxMs", 40) / 1000; s.maxHaptic = s.maxHaptic > 0 ? std::max(s.maxHaptic, 0.01) : 0; s.hapticGap = std::clamp(c.num("hapticGapMs", 30), 0.0, 100.0) / 1000; s.minStrength = c.num("minHapticStrength", 0.3); s.hapticGain = c.num("hapticStrength", 1);
     // Left hand; mirrored for the right. PICO's driver has one grip for the empty void and another while a game runs.
     s.ctrlRot[0] = {c.num("controllerPitch", 23), c.num("controllerYaw", 6), c.num("controllerRoll", -5)}; s.ctrlRot[1] = {c.num("gamePitch", 24), c.num("gameYaw", 1), c.num("gameRoll", 4)};
@@ -154,10 +154,11 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   void applyIpd() {
     float ipd; { std::lock_guard l(lock); ipd = optics.ipd; }
     setF(c, vr::Prop_UserIpdMeters, ipd);
-    vr::HmdMatrix34_t l{{{1, 0, 0, -ipd / 2}, {0, 1, 0, 0}, {0, 0, 1, 0}}}, r = l; r.m[0][3] = ipd / 2;
+    depthShown = cfg().eyeDepth; setF(c, vr::Prop_UserHeadToEyeDepthMeters, (float)depthShown);
+    vr::HmdMatrix34_t l{{{1, 0, 0, -ipd / 2}, {0, 1, 0, 0}, {0, 0, 1, (float)depthShown}}}, r = l; r.m[0][3] = ipd / 2; // the third axis points backwards
     g_host->SetDisplayEyeToHead(id, l, r);
   }
-  double maskShown = 0;
+  double maskShown = 0, depthShown = 0;
   void applyMask(double size) { // games read it when they start, some while they run
     // Only the hidden part (type 0). If the visible part or its outline is there when SteamVR starts, its compositor cuts the panel's picture to that, as if the
     // eyes were side by side: ours are above each other, so half of the right eye and all of the left eye stay black. Test: steamvr_test.py . cut mask=110
@@ -745,6 +746,7 @@ public:
     }
     uint32_t hid = s_->hmd.id; if (hid == ~0u) return;
     if (s_->opticsDirty.exchange(false)) { s_->hmd.applyIpd(); g_host->VendorSpecificEvent(hid, vr::VREvent_LensDistortionChanged, "", 0); logf("optics updated, ipd %.1f mm", s_->hmd.optics.ipd * 1000); }
+    if (cfg().eyeDepth != s_->hmd.depthShown) { s_->hmd.applyIpd(); logf("eyes %.0f mm behind the tracked point", s_->hmd.depthShown * 1000); }
     if (s_->boundaryDirty.exchange(false)) applyBoundary(true);
     for (int h = 0; h < 2; h++) {
       if (s_->seen[h] && !added_[h]) { added_[h] = true; g_host->TrackedDeviceAdded(s_->ctrl[h].serial(), vr::TrackedDeviceClass_Controller, &s_->ctrl[h]); }

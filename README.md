@@ -6,7 +6,7 @@
 
 > **This is a beta**, used on very few headsets so far. Please [report](../../issues) what works and what doesn't.
 
-**[⬇ Download](../../releases/tag/v1.0.0-beta.12)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download](../../releases/tag/v1.0.0-beta.13)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -17,7 +17,7 @@
 | **Your thumb in games** | does not follow your touch | on the stick, button or thumb rest you touch |
 | **Refresh rate and resolution** | PICO Link, files to edit | in one window |
 
-**New in beta 12:** a [mirror window](#mirror-window) with a steady picture for videos and OBS, alerts for new versions, and a fix for a blurry headset picture while another program showed the right eye. [All changes](../../releases/tag/v1.0.0-beta.12)
+**New in beta 13:** a more natural view. Your eyes sit 38 mm further back in the virtual world, so close things should stay in place better when you nod, and there is a slider to adjust it. New since beta 12: the [mirror window](#mirror-window), a steady picture for videos and OBS. [All changes](../../releases/tag/v1.0.0-beta.13)
 
 ## What you need
 
@@ -26,14 +26,14 @@
 
 ## Install
 
-1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.12), right-click it and choose **Extract All**.
+1. Download the zip from [Releases](../../releases/tag/v1.0.0-beta.13), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging in the headset, connect it by USB without starting DisplayPort mode, and press **Install**. Choose **Allow** in the headset if it asks.
 
 ![The Neo 3 Link window](docs/window.png)
 
-**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.12) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
+**Without USB debugging:** download `Neo3Link-headset-app-….apk` from [Releases](../../releases/tag/v1.0.0-beta.13) in the headset's browser. Then open **File Manager** in the headset, choose **APKs** and press **Install**.
 
 ## Play
 
@@ -100,10 +100,11 @@ The window on your PC has a page for each area. Most settings work at once, also
 **Advanced**
 - **Controller movement:** smoothing, sensitivity and fast lead.
 - **Picture timing:** experimental, the default is 14 ms.
+- **Eye depth:** how far your eyes are behind the point the headset tracks. The default is 38 mm. Nod at something close, such as a controller on your knee: with the right value it stays still. 0 gives the view of beta 12 and older.
 - **Resolution:** what SteamVR calls 100%. The default is 1.5, and few PCs can run games above 2.0. In SteamVR, set **Render Resolution** to **Custom** and 100%, not **Auto**.
 - **Refresh rate:** 72 or 90 Hz. The headset leaves DisplayPort mode to change it, so start that again.
 
-**In the headset:** SteamVR's **Settings > Neo 3 Link** has most of these too, plus sound, vibration strength and length, and stick dead zone. Picture timing and resolution only show there with SteamVR's advanced settings on.
+**In the headset:** SteamVR's **Settings > Neo 3 Link** has most of these too, plus sound, vibration strength and length, and stick dead zone. Picture timing, eye depth and resolution only show there with SteamVR's advanced settings on.
 
 **Buttons:** in SteamVR's menus, hold the **PICO button** to recentre and the **menu button** to take a screenshot. On rooted headsets, the headset's own PICO and select buttons work too.
 
