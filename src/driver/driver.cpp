@@ -134,6 +134,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     setB(c, vr::Prop_WillDriftInYaw, false); setB(c, vr::Prop_ContainsProximitySensor, true); setB(c, vr::Prop_HasCamera, false); setB(c, vr::Prop_IsOnDesktop, s.window);
     setF(c, vr::Prop_UserHeadToEyeDepthMeters, 0); { double real = s.window ? 0 : displayRate(); setF(c, vr::Prop_DisplayFrequency, (float)(real ? real : s.frequency)); logf(real ? "the headset's display runs at %.2f Hz" : "refresh rate of the headset's display unknown, using %.0f Hz from the settings", real ? real : s.frequency); }
     setF(c, vr::Prop_SecondsFromVsyncToPhotons, (float)s.vsyncToPhotons);
+    setB(c, vr::Prop_DisplayAllowNightMode, true); setB(c, vr::Prop_SupportsPrismCorrection, true); readPrism(); // SteamVR's own menus only show these two if the driver says so; it dims by itself, the prisms are ours
     if (!boundaryFile.empty()) setS(c, vr::Prop_DriverProvidedChaperonePath, boundaryFile); // SteamVR reads it when the universe is set
     // Not told: Prop_SupportsInHMDRoomSetup. Its Playspace Setup is drawn blind, and its floor setting cannot be had without it. See floorHeightCm and newBoundary
     setU(c, vr::Prop_CurrentUniverseId, kUniverse); // not the 12 of PICO's driver: its rooms have the zero point on the floor
@@ -165,6 +166,13 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     g_host->SetDisplayEyeToHead(id, l, r);
   }
   double maskShown = 0, depthShown = 0;
+  Prism prisms[2]; // left, right eye, fixed before SteamVR asks for the lens mesh; its menu says that a change needs a restart
+  void readPrism() {
+    if (!g_settings) return; int32_t e = 0; const bool on = g_settings->GetBool("steamvr", "prismCorrectionEnable", &e); if (e || !on) return;
+    auto get = [](const char *k) { int32_t e = 0; double v = g_settings->GetFloat("steamvr", k, &e); if (e) { e = 0; v = g_settings->GetInt32("steamvr", k, &e); } return e ? 0 : prismLimit(v); }; // whole numbers can be saved as such
+    prisms[0] = {get("prismCorrectionHL"), get("prismCorrectionVL")}; prisms[1] = {get("prismCorrectionHR"), get("prismCorrectionVR")};
+    if (prisms[0].on() || prisms[1].on()) logf("prism correction on");  // no values: they are from somebody's prescription, and logs get shared
+  }
   void applyMask(double size) { // games read it when they start, some while they run
     // Only the hidden part (type 0). If the visible part or its outline is there when SteamVR starts, its compositor cuts the panel's picture to that, as if the
     // eyes were side by side: ours are above each other, so half of the right eye and all of the left eye stay black. Test: steamvr_test.py . cut mask=110
@@ -201,7 +209,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   void GetProjectionRaw(int32_t, float *l, float *r, float *t, float *b) override { float k = (float)std::tan(s.fov * 3.14159265358979 / 360); *l = *t = -k; *r = *b = k; }
   vr::DistortionCoordinates_t ComputeDistortion(int32_t eye, float u, float v) override {
     vr::DistortionCoordinates_t d; Optics o; { std::lock_guard l(lock); o = optics; }
-    distort(o, eye & 1, u, v, (float(*)[2]) & d);
+    distort(o, eye & 1, u, v, (float(*)[2]) & d); prism(prisms[eye & 1], eye & 1, (float(*)[2]) & d);
     return d;
   }
 };
@@ -702,12 +710,17 @@ class Provider : public vr::IServerTrackedDeviceProvider {
   // SteamVR's "Field of View" slider for a game does nothing until its "Default / Letterbox / Advanced" choice was made once: SteamVR 2.19 ignores the size
   // while "fovScaleFormat" is missing and its own page never writes the default. So write the default the page shows. Needs a look at the file: drivers cannot ask which games there are.
   std::filesystem::path games_; std::filesystem::file_time_type gamesTime_{}; bool gamesTried_ = false;
-  void repairFov() {
+  void repairGames() {
     if (!g_settings) return; std::error_code e;
     if (!gamesTried_) { gamesTried_ = true; if (auto d = configDir(); !d.empty()) games_ = d / "steamvr.vrsettings"; else logf("its field of view slider may need Letterbox chosen once"); }
     if (games_.empty()) return; const auto at = std::filesystem::last_write_time(games_, e); if (e || at == gamesTime_) return;
     std::ifstream f(games_, std::ios::binary); std::stringstream b; b << f.rdbuf(); const std::string t = b.str(); if (t.empty()) return; gamesTime_ = at; // empty: just being written
     for (const std::string &app : fovWithoutFormat(t)) { int32_t x = 0; g_settings->SetInt32(app.c_str(), "fovScaleFormat", 0, &x); logf("field of view slider of %s switched on (%d)", app.c_str(), x); }
+#ifdef _WIN32
+    // "Use Legacy Reprojection Mode" stops SteamVR 2.19.7: a game hangs, and every later one, until SteamVR is started again. Not ours: a headset that does nothing
+    // but send where it is hangs the same way (steamvr_test.py . extras legacy night noguard). Off again at once: on the real headset it hangs all the same (0.3 s is enough), but the switch is not left on for the next start. On Linux it is an advised setting, so it stays there.
+    if (!raw_.num("allowLegacyReprojection", 0)) for (const std::string &app : legacyReprojection(t)) { int32_t x = 0; g_settings->SetBool(app.c_str(), "disableAsync", false, &x); logf("legacy reprojection of %s switched off, SteamVR hangs with it (%d)", app.c_str(), x); }
+#endif
   }
   int pads_ = 1;
   void applyPads() { // PICO's controllers off: SteamVR should take other ones, which it only does next to our headset if several drivers may run
@@ -838,8 +851,8 @@ public:
       if (!g_host->TrackedDeviceAdded(serial.c_str(), vr::TrackedDeviceClass_GenericTracker, s_->body[i].get())) logf("SteamVR refused the tracker %s", kParts[i].name);
     }
     double now = nowSeconds();
-    if (now > nextCheck_) { nextCheck_ = now + 1; if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); repairFov(); }
-    if (now > nextPage_) { nextPage_ = now + 0.25; if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyPads(); showDesktop(); }
+    if (now > nextCheck_) { nextCheck_ = now + 1; if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); }
+    if (now > nextPage_) { nextPage_ = now + 0.25; repairGames(); if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyPads(); showDesktop(); }
 #ifdef _WIN32
     if (now > nextRing_) nextRing_ = now + 0.02, sliderRing(now);
     if (now > nextPicture_ && cfg().picture) nextPicture_ = now + 0.02, sharePicture();

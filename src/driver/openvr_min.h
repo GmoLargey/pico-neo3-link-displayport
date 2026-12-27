@@ -35,7 +35,7 @@ enum Prop : int32_t {
   Prop_RegisteredDeviceType = 1036, Prop_InputProfilePath = 1037,
   Prop_SecondsFromVsyncToPhotons = 2001, Prop_DisplayFrequency = 2002, Prop_UserIpdMeters = 2003,
   Prop_CurrentUniverseId = 2004, Prop_IsOnDesktop = 2007, Prop_EdidVendorID = 2011, Prop_EdidProductID = 2015, Prop_UserHeadToEyeDepthMeters = 2026,
-  Prop_DisplayDebugMode = 2044, Prop_DriverProvidedChaperonePath = 2048,
+  Prop_DisplayAllowNightMode = 2037, Prop_DisplayDebugMode = 2044, Prop_SupportsPrismCorrection = 2135, Prop_DriverProvidedChaperonePath = 2048,
   Prop_AudioPlayback = 2300, Prop_AudioRecording = 2301, // ids of the headset's own sound devices
   Prop_ControllerRoleHint = 3007, Prop_NamedIconPathDeviceOff = 5001, Prop_DisplayHiddenArea_Start = 5100, // + 2 * mesh type + eye
   Prop_UserConfigPath = 6000, // of the driver itself

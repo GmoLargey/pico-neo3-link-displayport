@@ -51,8 +51,12 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 16
-  - Updates with one click: press "Update now" when a new version is out.
+NEW IN BETA 18
+  In SteamVR's own settings, with "Advanced Settings" on "Show":
+  - Night mode (General): dims the picture.
+  - Prism correction (General > Accessibility): for people with double vision. Only use the values from your
+    prescription, then restart SteamVR.
+  Leave "Use Legacy Reprojection Mode" off: it freezes games until SteamVR is restarted.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 

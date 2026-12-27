@@ -7,7 +7,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 >
 > **Known issue:** the world may start to wobble when you move your head, mostly after starting a game. **Restart SteamVR** and it's gone, see below. Expect problems, and please [report](https://github.com/GmoLargey/pico-neo3-link-displayport/issues) what happens on yours.
 
-**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview7)**
+**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview8)**
 
 ## What you need
 
@@ -16,7 +16,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 - **SteamVR**, started once and closed again, and `python3`
 - The headset's cable with both plugs, DisplayPort and USB
 - On a Steam Deck, a DisplayPort adapter or dock **with its own power connected**. Without it, my headset kept losing the picture when a game started.
-- For touch without root, hand tracking and body trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.17), see "Without USB debugging" there
+- For touch without root, hand tracking and body trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.18), see "Without USB debugging" there
 
 ## Start
 
@@ -41,6 +41,8 @@ It asks for your password, because only an administrator can mark the display as
 
 Change settings in SteamVR under **Settings > Neo 3 Link**, or in `~/.local/share/n3ldp/n3ldp.ini`. `renderScale` is the resolution: 0.8 suits a Steam Deck, 1.5 a gaming PC.
 
+**Night mode, frame limit and prism correction** are in SteamVR's own settings, see the [main guide](https://github.com/GmoLargey/pico-neo3-link-displayport#settings). They work on Windows and are untried on Linux.
+
 **On a Steam Deck,** SteamVR itself already takes more than half of the graphics chip's time for each frame. If games stutter, lower `renderScale` first, then try 72 Hz. The script also picks SteamVR's old still background and a sparse boundary grid, unless you've chosen others.
 
 ## Known issue: the world wobbles when you move your head
@@ -54,6 +56,7 @@ SteamVR for Linux gives up its exact picture timing after a few late pictures in
 
 - For Windows only: the settings window, mirror window, sharpness and colours, the green ring for the hidden area, automatic sound and automatic start.
 - Your boundary from the headset is passed on at every start, not saved in SteamVR.
+- Leave SteamVR's **Use Legacy Reprojection Mode** off. On Windows it freezes games until SteamVR is restarted.
 - Change the refresh rate only with `start.sh`. If you changed it another way and the picture stays black, restart the computer.
 
 ## Something wrong?

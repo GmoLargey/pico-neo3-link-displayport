@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 17](../../releases/tag/v1.0.0-beta.17)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 18](../../releases/tag/v1.0.0-beta.18)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.17), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.18), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -94,6 +94,14 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 
 **Hand tracking:** switch it on once, then put the controllers down. For games that only know controllers, switch on **Hands act as controllers**. Turn your right palm to your face and pinch for SteamVR's menu.
 
+**Night mode, frame limit and prism correction** are in SteamVR's own settings. Set **Advanced Settings** to **Show** first:
+
+| Option | Where |
+|---|---|
+| **Night mode** dims the picture | **General** |
+| **Frame limit** holds a heavy game at a steady lower rate | **Video > Per-Application Video Settings**, choose the game, **Throttling Behavior > Limit** |
+| **Prism correction** shifts each eye's picture for people with double vision | **General > Accessibility**. Only use the values from your prescription, then restart SteamVR. |
+
 **Resolution:** set SteamVR's **Render Resolution** to **Custom** and 100%, not **Auto**.
 
 ## Something wrong?
@@ -106,6 +114,7 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | Windows uses the headset as a monitor, or SteamVR says error 306 | Start SteamVR once. If that doesn't help, close it and press **Install again** under "This PC". |
 | Touch or tracking went back to how it was | PICO Link on the PC put its own driver back. Uninstall it or close it, close SteamVR and press **Repair**. |
 | A game doesn't start in the headset | Check **OpenXR runtime** on the **System** page. |
+| A game freezes and others won't start | Leave SteamVR's **Use Legacy Reprojection Mode** off, and restart SteamVR. |
 | Black corners in a game | **Picture** page: move **Hidden area** to the right. |
 | **Hidden area** changes nothing | Restart the game. The empty SteamVR void never shows it, and some games ignore it. |
 | Hands shake while the controllers vibrate | Make **Vibration length** shorter in SteamVR's **Settings > Neo 3 Link**. |

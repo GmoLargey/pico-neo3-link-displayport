@@ -168,6 +168,23 @@ inline void distort(const Optics &o, int eye, float u, float v, float rgb[3][2])
   for (int c = 0; c < 3; c++) { rgb[c][0] = (float)(0.5 * (1 + X * s[c] / kImageTan)); rgb[c][1] = (float)(0.5 * (1 + Y * s[c] / kImageTan)); }
 }
 
+// SteamVR's prism correction for people with double vision: what glasses with a prism do, as an equal turn of everything one eye sees. In dioptres
+// (1 moves the picture by 1 cm at 1 m), as SteamVR saves them: base in and base down are positive. A picture moves away from the prism's base: base in
+// moves it outwards, base down moves it up. Done in the lens mesh, which SteamVR asks for once, so it costs nothing while playing; at the side the
+// picture moves away from, the edge of the view stays black.
+struct Prism { double side = 0, down = 0; bool on() const { return side != 0 || down != 0; } };
+constexpr double kPrismMax = 10; // the end of SteamVR's own sliders
+inline double prismLimit(double d) { return std::isfinite(d) ? std::clamp(d, -kPrismMax, kPrismMax) : 0; }
+inline void prism(Prism p, int eye, float rgb[3][2]) { // where the picture is sampled: from there turned back, against the way it has to move
+  if (!p.on()) return;
+  const double a = std::atan(prismLimit(p.side) / 100) * (eye ? -1 : 1), b = std::atan(prismLimit(p.down) / 100); // to the right, down
+  for (int c = 0; c < 3; c++) {
+    const double x = (rgb[c][0] * 2 - 1) * kImageTan, y = (rgb[c][1] * 2 - 1) * kImageTan, x1 = x * std::cos(a) + std::sin(a), z1 = std::cos(a) - x * std::sin(a);
+    const double y2 = y * std::cos(b) + z1 * std::sin(b), z2 = std::max(z1 * std::cos(b) - y * std::sin(b), 0.05);
+    rgb[c][0] = (float)(0.5 * (1 + x1 / z2 / kImageTan)); rgb[c][1] = (float)(0.5 * (1 + y2 / z2 / kImageTan));
+  }
+}
+
 // The part of each eye's picture outside a circle, which games may leave undrawn (SteamVR's "hidden area mesh"). size: radius of the
 // circle in half widths of the picture: 1 touches the edges, 1.414 the corners. type 0: triangles over the hidden part, 1: over the
 // visible part, 2: outline of the visible part. The picture runs from 0 to 1 both ways. Empty if nothing is hidden.
@@ -418,12 +435,24 @@ struct Config {
   double num(const char *k, double d) const { auto i = kv.find(k); if (i == kv.end()) return d; char *e; double v = std::strtod(i->second.c_str(), &e); return e == i->second.c_str() || !std::isfinite(v) ? d : v; }
 };
 // Sections of SteamVR's settings file with a field of view chosen for a game but without the format SteamVR needs to act on it.
+inline std::string sectionAt(const std::string &t, size_t open) { // the name in front of a section's opening bracket
+  const size_t e = t.rfind('"', open), b = e == std::string::npos || !e ? std::string::npos : t.rfind('"', e - 1); return b == std::string::npos ? "" : t.substr(b + 1, e - b - 1);
+}
+// Games whose "Use Legacy Reprojection Mode" is on
+inline std::vector<std::string> legacyReprojection(const std::string &t) {
+  std::vector<std::string> r; const std::string key = "\"disableAsync\"";
+  for (size_t a = t.find(key); a != std::string::npos; a = t.find(key, a + 1)) {
+    const size_t open = t.rfind('{', a), v = t.find_first_not_of(" \t\r\n:", a + key.size()); if (open == std::string::npos || v == std::string::npos || t.compare(v, 4, "true")) continue;
+    if (auto s = sectionAt(t, open); !s.empty()) r.push_back(s);
+  }
+  return r;
+}
 inline std::vector<std::string> fovWithoutFormat(const std::string &t) {
   std::vector<std::string> r; const std::string key = "\"fovScale\"";
   for (size_t a = t.find(key); a != std::string::npos; a = t.find(key, a + 1)) {
     const size_t open = t.rfind('{', a), close = t.find('}', a), colon = t.find(':', a); if (open == std::string::npos || close == std::string::npos || colon > close) continue;
     if (const size_t f = t.find("\"fovScaleFormat\"", open); f < close) continue; if (std::atoi(t.c_str() + colon + 1) == 100) continue;
-    const size_t e = t.rfind('"', open), b = e == std::string::npos || !e ? std::string::npos : t.rfind('"', e - 1); if (b != std::string::npos) r.push_back(t.substr(b + 1, e - b - 1));
+    if (auto s = sectionAt(t, open); !s.empty()) r.push_back(s);
   }
   return r;
 }

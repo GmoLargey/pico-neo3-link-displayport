@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the public Linux download in build/release. Run from the project root in Git Bash, after tools/build_linux.sh in Linux. Contains nothing of PICO's.
-set -e; V=${1:-preview7}; O=build/release; N=Neo3Link-DisplayPort-Linux-$V; D=$O/$N; rm -rf "$D" "$O/$N.tar.gz"; mkdir -p "$D/n3ldp/bin/linux64"
+set -e; V=${1:-preview8}; O=build/release; N=Neo3Link-DisplayPort-Linux-$V; D=$O/$N; rm -rf "$D" "$O/$N.tar.gz"; mkdir -p "$D/n3ldp/bin/linux64"
 cp linux/start.sh linux/check.sh linux/measure.py "$D/"; cp linux/README.md "$D/README.md"; cp LICENSE "$D/LICENSE.txt"; cp THIRD-PARTY.txt "$D/"
 cp build/linux/driver_n3ldp.so "$D/n3ldp/bin/linux64/"; cp -r package/pc/n3ldp/resources "$D/n3ldp/"
 sed 's/"11584\.\*"/"*.*"/' package/pc/n3ldp/driver.vrdrivermanifest > "$D/n3ldp/driver.vrdrivermanifest"; cp package/pc/n3ldp/distortion.ini "$D/n3ldp/"
