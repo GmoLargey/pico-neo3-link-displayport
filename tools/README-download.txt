@@ -51,14 +51,9 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 14
-  - The boundary you draw in the headset is used in SteamVR. SteamVR's own Playspace Setup is hidden,
-    as you can't see your room there.
-  - "Floor height" on the "Tracking" page.
-  - You can have your desktop open in the headset when SteamVR starts.
-  - No more icon next to the clock. If SteamVR starts by itself, Task Manager shows the program that waits
-    for the headset as "Neo 3 Link Auto-Start". It also waits a little longer, until the display is ready,
-    and starts SteamVR again if it hangs while starting.
+NEW IN BETA 15
+  - "Adjust hidden area": holding both grips and pushing the right stick now also works without root.
+    Restart the game afterwards. Some games ignore the hidden area.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 

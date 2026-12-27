@@ -480,9 +480,9 @@ private:
   // A pulse on the right hand means raised, on the left lowered. Letting go of the grips saves it.
   bool tuning_ = false, pushed_ = false, changed_ = false;
   // While the "adjust hidden area" window is open the same grip and stick change the hidden area instead, smoothly.
-  double maskAt_ = 0;
-  void tune(const n3l_xhead &x, const Keys &right) {
-    bool both = x.keys[0].grip > 200 && x.keys[1].grip > 200; double now = nowSeconds();
+  double maskAt_ = 0, gripAt_[2]{-9, -9}; // gripAt_: when each grip was last held, for a headset without root
+  void tune(bool both, const Keys &right) {
+    double now = nowSeconds();
     if (now - g_maskTool < 1) {
       double dt = std::min(now - maskAt_, 0.05), m = cfg().mask; maskAt_ = now; tuning_ = changed_ = pushed_ = false;
       if (both && std::fabs(right.y) > 0.25) setMask((m > 0 ? m : kMaskOff) + right.y * 0.12 * dt);
@@ -545,7 +545,7 @@ private:
       n3l_xhead x; n3l_unpack_xhead(p, &x); double t = clock_.add(type, x.t_us * 1e-6, now);
       if (xHead_ < 0) logf("headset helper active: touch sensors and timestamped poses available");
       xHead_ = now; if (x.flags & N3L_F_HEAD_VALID) head(fromWire(x.head), t, now);
-      helperKeys_ = (x.flags & N3L_F_SYSTEM ? 1 : 0) | (x.flags & N3L_F_SELECT ? 2 : 0); buzzAck_ = x.buzz_no; double dz = cfg().stickDeadzone; tune(x, decodeKeys(x.keys[1], (float)dz));
+      helperKeys_ = (x.flags & N3L_F_SYSTEM ? 1 : 0) | (x.flags & N3L_F_SELECT ? 2 : 0); buzzAck_ = x.buzz_no; double dz = cfg().stickDeadzone; tune(x.keys[0].grip > 200 && x.keys[1].grip > 200, decodeKeys(x.keys[1], (float)dz));
       for (int h = 0; h < 2; h++) if (x.flags & (h ? N3L_F_RIGHT : N3L_F_LEFT)) { if (cfg().pads && !hands_) ctrl[h].keys(decodeKeys(x.keys[h], (float)dz), t - now, now); if (x.battery[h]) battery[h] = x.battery[h] * 20; }
       return true;
     }
@@ -564,7 +564,9 @@ private:
       Stock s = decodeStock(p); double t = clock_.add(type, s.t, now);
       if (type == N3L_T_HEAD) { setIpd((p[62] + 578) / 10000.f); s.pose.w = fine_.push(s.t, s.pose.q, s.pose.w); head(s.pose, t, now); return true; }
       if (s.state != 2) return true;
-      int h = type - 1; controller(h, s.pose, t, now); s.keys.touch |= touchFromApp(h, now); if (cfg().pads && !hands_) ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
+      int h = type - 1; controller(h, s.pose, t, now); s.keys.touch |= touchFromApp(h, now);
+      gripAt_[h] = s.keys.grip > 200 ? now : -9; if (h) tune(now - gripAt_[0] < 0.25 && now - gripAt_[1] < 0.25, decodeKeys(s.keys, (float)cfg().stickDeadzone)); // one packet per hand here, so the left grip is remembered
+      if (cfg().pads && !hands_) ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
       if (s.battery) battery[h] = s.battery <= 5 ? s.battery * 20 : std::min<int>(s.battery, 100);
       return true;
     }
