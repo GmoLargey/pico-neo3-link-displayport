@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 16](../../releases/tag/v1.0.0-beta.16)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 17](../../releases/tag/v1.0.0-beta.17)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.16), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.17), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.

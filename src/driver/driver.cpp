@@ -277,7 +277,7 @@ struct HandDevice : vr::ITrackedDeviceServerDriver {
   int32_t Activate(uint32_t i) override {
     uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const std::string side = hand ? "right" : "left";
     setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, "Neo 3 Link bare hand"); setS(k, vr::Prop_SerialNumber, serial()); setS(k, vr::Prop_RegisteredDeviceType, std::string("n3ldp/") + serial());
-    setS(k, vr::Prop_ControllerType, "n3ldp_hand"); setS(k, vr::Prop_InputProfilePath, "{n3ldp}/input/n3ldp_hand_profile.json"); setS(k, vr::Prop_RenderModelName, "{n3ldp}/rendermodels/hand_" + side[0]); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
+    setS(k, vr::Prop_ControllerType, "n3ldp_hand"); setS(k, vr::Prop_InputProfilePath, "{n3ldp}/input/n3ldp_hand_profile.json"); setS(k, vr::Prop_RenderModelName, std::string("{n3ldp}/rendermodels/hand_") + side[0]); setI(k, vr::Prop_ControllerRoleHint, hand ? 2 : 1);
     setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, false);
     const char *st[] = {"off.png", "searching.gif", "searching.gif", "ready.png", "ready.png", "off.png", "off.png", "ready.png"}; for (int n = 0; n < 8; n++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + n), "{vrlink}/icons/" + side + "_handtracking_" + st[n]);
     const char *f[] = {"/input/index_pinch/value", "/input/middle_pinch/value", "/input/ring_pinch/value", "/input/pinky_pinch/value"}; for (int n = 0; n < 4; n++) g_input->CreateScalarComponent(k, f[n], &pinch[n], 0, 0);
