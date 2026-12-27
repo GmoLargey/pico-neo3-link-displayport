@@ -42,18 +42,19 @@ const Part kParts[] = {{"HIPS", "Waist", "waist", "bodyHips", N3W_J_HIPS, true},
                        {"KNEE-L", "LeftKnee", "left_knee", "bodyKnees", N3W_J_KNEE_L, true}, {"KNEE-R", "RightKnee", "right_knee", "bodyKnees", N3W_J_KNEE_R, true}, {"CHEST", "Chest", "chest", "bodyChest", N3W_J_CHEST, false},
                        {"ELBOW-L", "LeftElbow", "left_elbow", "bodyElbows", N3W_J_ELBOW_L, false}, {"ELBOW-R", "RightElbow", "right_elbow", "bodyElbows", N3W_J_ELBOW_R, false}};
 constexpr int kPartCount = sizeof kParts / sizeof kParts[0];
+std::atomic<double> g_hz{0}; // what the headset's display announces, 0 unknown
 
 struct Settings {
   bool wifi, part[kPartCount]; char address[48];
-  bool tune, predictor, ctrlPredictor, calmRecordings; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask, eyeDepth /* how far the eyes are behind the point the head's position is for */;
+  bool tune, predictor, gentle, ctrlPredictor, calmRecordings; double fov, ctrlExtra, ctrlCalm, ctrlSense, minStrength, predictAhead, vsyncToPhotons, poseLatency, headPrediction, ctrlPrediction, stickDeadzone, ipd, renderScale, frequency, minHaptic, maxHaptic, hapticGap, hapticGain, mask, eyeDepth /* how far the eyes are behind the point the head's position is for */;
   V3 sensor, ctrlRot[2], ctrlOff[2]; bool gameGrip, buzzFix, sound, pads, picture, hands, handPads, desktop; int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */; std::string soundUsb; double stuckRest; int udpPort, testW, testH, winW, winH; bool window, boundary;
   static Settings from(const Config &c) {
     Settings s;
-    s.predictor = c.num("headPredictor", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0; s.desktop = c.num("desktopAtStart", 0) != 0;
+    s.predictor = c.num("headPredictor", 1) != 0; s.gentle = c.num("headGentle", 1) != 0; s.ctrlPredictor = c.num("controllerPredictor", 1) != 0; s.ctrlExtra = std::clamp(c.num("controllerExtraMs", 0), 0.0, 40.0) / 1000; s.ctrlSense = std::clamp(c.num("controllerSensitivity", 1), 0.25, 4.0); s.picture = c.num("pictureControls", 1) != 0; s.hands = c.num("handTracking", 0) != 0; s.handPads = c.num("handsAsControllers", 0) != 0; s.desktop = c.num("desktopAtStart", 0) != 0;
     for (int h = 0; h < 2; h++) for (int f = 0; f < 2; f++) s.palm[h][f] = gesture(c, f ? h ? "gestureRightPalmMiddle" : "gestureLeftPalmMiddle" : h ? "gestureRightPalm" : "gestureLeftPalm", h && !f ? "menu" : "none", {"none", "menu", "recenter", "screenshot", "mute"});
     const char *point[] = {"gesturePinch", "gesturePinchMiddle", "gestureFist"}; for (int f = 0; f < 3; f++) s.point[f] = gesture(c, point[f], f ? "none" : "click", {"none", "click", "rightclick"});
     s.ctrlCalm = std::clamp(c.num("controllerSmoothMs", 60), 0.0, 300.0) / 1000; s.predictAhead = c.num("predictAheadMs", 0) / 1000; s.calmRecordings = c.num("calmRecordings", 0) != 0;
-    s.tune = c.num("tuneWithControllers", 0) != 0; s.vsyncToPhotons = c.num("vsyncToPhotonsMs", 11) / 1000; s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
+    s.tune = c.num("tuneWithControllers", 0) != 0; { const double ms = c.num("vsyncToPhotonsMs", 0); s.vsyncToPhotons = (ms > 0 ? ms : timingFor(g_hz ? (double)g_hz : c.num("displayFrequency", 90))) / 1000; } s.poseLatency = c.num("poseLatencyMs", 0.5) / 1000;
     s.headPrediction = c.num("headPrediction", 1); s.ctrlPrediction = c.num("controllerPrediction", 1); s.stickDeadzone = c.num("stickDeadzone", 0.04);
     s.ipd = c.num("ipdMm", 0) / 1000; s.eyeDepth = std::clamp(c.num("eyeDepthMm", 38), -30.0, 100.0) / 1000; s.renderScale = std::clamp(c.num("renderScale", 1.5), 0.5, 4.0); s.frequency = c.num("displayFrequency", 90);
     s.fov = std::clamp(c.num("fovDegrees", 94), 60.0, 120.0); s.minHaptic = c.num("minHapticMs", 100) / 1000; s.maxHaptic = c.num("hapticMaxMs", 40) / 1000; s.maxHaptic = s.maxHaptic > 0 ? std::max(s.maxHaptic, 0.01) : 0; s.hapticGap = std::clamp(c.num("hapticGapMs", 30), 0.0, 100.0) / 1000; s.minStrength = c.num("minHapticStrength", 0.3); s.hapticGain = c.num("hapticStrength", 1);
@@ -501,7 +502,7 @@ private:
     tuning_ = true; double y = right.y;
     if (std::fabs(y) < 0.3) pushed_ = false;
     if (std::fabs(y) < 0.7 || pushed_) return;
-    pushed_ = changed_ = true; double v; { std::lock_guard l(g_cfgLock); g_cfg.vsyncToPhotons = std::clamp(g_cfg.vsyncToPhotons + (y > 0 ? 0.001 : -0.001), -0.02, 0.08); v = g_cfg.vsyncToPhotons; }
+    pushed_ = changed_ = true; double v; { std::lock_guard l(g_cfgLock); g_cfg.vsyncToPhotons = std::clamp(g_cfg.vsyncToPhotons + (y > 0 ? 0.001 : -0.001), 0.001, 0.08); v = g_cfg.vsyncToPhotons; }
     { std::lock_guard l(hl_); haptic_[y > 0 ? 1 : 0].ask(nowSeconds(), 0.12, 1.f, 0.12, 0.03); } cv_.notify_all(); logf("panel latency %.0f ms", v * 1000);
   }
   void idle(double now) { // tell SteamVR when tracking data stops
@@ -514,7 +515,7 @@ private:
     Settings s = cfg(); q.v = velocityAtHead(q, s.sensor); { std::lock_guard l(headLock_); heads_[headNo_++ & 63] = {t, q}; }
     predictor_.push(t, q.w, q.v); double ahead = 0;
     if (s.predictor && s.headPrediction > 0 && len(q.v) < 10 && len(q.w) < 35) { // up to about the middle between what the compositor (20 ms) and a game (30 ms) ask for
-      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = predictor_.ahead(q, ahead); if (s.calmRecordings) calm_.push(t, q);
+      ahead = HeadPredictor::reach(s.predictAhead > 0 ? s.predictAhead : s.vsyncToPhotons + 0.015); q = s.gentle ? predictor_.gentle(q, ahead) : predictor_.ahead(q, ahead); if (s.calmRecordings) calm_.push(t, q);
     }
     vr::DriverPose_t p = makePose(q, t - s.poseLatency - now, s.headPrediction, 10, 35); p.poseTimeOffset += ahead; hmd.submit(p); headAt_ = now;
   }
@@ -654,7 +655,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
   void pagePaths() { // limits and snap points of the sliders, and the text about Auto. Not in Init: SteamVR refuses them that early
     if (pathTries_ < 0 || pathTries_ > 40) return; if (!paths_) paths_ = (vr::IVRPaths *)g_ctx->GetGenericInterface(vr::IVRPaths::Version); bool ok = paths_ != nullptr;
     if (ok) for (auto &r : kPage) if (!r.sw) {
-      const std::string p = std::string("/driver_n3ldp/") + r.key; const int32_t lo = r.lo, hi = r.hi; const float snap = (float)pageShown(r, r.def);
+      const std::string p = std::string("/driver_n3ldp/") + r.key; const int32_t lo = r.lo, hi = r.hi; const float snap = (float)pageShown(r, usual(r));
       ok &= put(p + "/min", &lo, 4, 2) && put(p + "/max", &hi, 4, 2) && put(p + "/snap", &snap, 4, 1);
     }
     static const char tip[] = "Under General, set Custom and 100 %, not Auto"; ok = ok && put("/driver_n3ldp/resolutionTip", tip, sizeof tip, 5);
@@ -664,6 +665,9 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     if (pathTries_ >= 0) return; scale = std::clamp(scale, 0.5, 4.0); char b[96]; snprintf(b, sizeof b, "%u \xC3\x97 %u%s", eyePixels(1832, scale), eyePixels(1920, scale), pageSame(scale, startScale_) ? "" : " after restart");
     if (size_ != b) { size_ = b; put("/driver_n3ldp/resolution", b, (uint32_t)size_.size() + 1, 5); }
   }
+  static bool timing(const PageRow &r) { return !strcmp(r.ini, "vsyncToPhotonsMs"); }
+  double usual(const PageRow &r) { return timing(r) ? timingFor(g_hz ? (double)g_hz : raw_.num("displayFrequency", 90)) : r.def; }
+  double value(const PageRow &r) { const double d = usual(r), v = raw_.num(r.ini, d); return timing(r) && v <= 0 ? d : v; }
   bool pageRead(const PageRow &r, double &v) {
     int32_t e = 0; if (r.sw) v = g_settings->GetBool("driver_n3ldp", r.key, &e); else v = g_settings->GetFloat("driver_n3ldp", r.key, &e);
     if (e && !r.sw) { e = 0; v = g_settings->GetInt32("driver_n3ldp", r.key, &e); } return !e;
@@ -673,11 +677,11 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     if (!g_settings || raw_.kv.empty() || g_maskChanged) return; // the size of the hidden area is just being changed in VR
     bool changed = false;
     for (int i = 0; i < kPageRows; i++) {
-      const PageRow &r = kPage[i]; double ini = pageShown(r, raw_.num(r.ini, r.def)), now = 0; const bool ok = pageRead(r, now), scale = !strcmp(r.ini, "renderScale");
+      const PageRow &r = kPage[i]; double ini = pageShown(r, value(r)), now = 0; const bool ok = pageRead(r, now), scale = !strcmp(r.ini, "renderScale");
       if (pageThere_ && ok && !pageSame(now, page_[i])) {
         if (scale) showSize(pageIni(r, now));
         if (!pageSame(now, moving_[i])) { moving_[i] = now; continue; } // still being moved
-        if (!pageSame(now, ini)) { save(r.ini, pageIni(r, now), "%.6g"); changed = true; ini = pageShown(r, raw_.num(r.ini, r.def)); }
+        if (const bool fits = timing(r) && (pageSame(now, kTimingReset) || pageSame(now, usual(r))); !pageSame(now, ini)) { save(r.ini, fits ? 0 : pageIni(r, now), "%.6g"); changed = true; ini = pageShown(r, value(r)); }
       }
       if (!ok || !pageSame(ini, now)) pageWrite(r, ini);
       page_[i] = moving_[i] = ini; if (scale) showSize(ini);
@@ -810,7 +814,7 @@ public:
     g_props = (vr::IVRProperties *)ctx->GetGenericInterface(vr::IVRProperties::Version); g_input = (vr::IVRDriverInput *)ctx->GetGenericInterface(vr::IVRDriverInput::Version); g_input4 = (vr::IVRDriverInput4 *)ctx->GetGenericInterface(vr::IVRDriverInput4::Version);
     g_settings = (vr::IVRSettings *)ctx->GetGenericInterface(vr::IVRSettings::Version);
     if (!g_host || !g_props || !g_input) return vr::VRInitError_Init_InterfaceNotFound;
-    ini_ = home() / "n3ldp.ini"; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons; startScale_ = s.renderScale; syncPage(); applyPads();
+    ini_ = home() / "n3ldp.ini"; loadIni(); g_hz = cfg().window ? 0 : displayRate(); iniRead_ = false; loadIni(); Settings s = cfg(); g_startLatency = s.vsyncToPhotons; startScale_ = s.renderScale; syncPage(); applyPads();
     if (!s.udpPort && HidTransport::paths().empty()) { logf("no Neo 3 Link on USB"); return vr::VRInitError_Init_HmdNotFound; }
     s_.reset(new Session); deskAsked_ = false;
     { std::ifstream f(home() / "distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }

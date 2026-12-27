@@ -227,18 +227,6 @@
     "decimals": 0
    },
    {
-    "name": "/settings/driver_n3ldp/pictureTimingMs",
-    "type": "float",
-    "control": "slider",
-    "label": "Picture timing (ms, experimental)",
-    "min": "/driver_n3ldp/pictureTimingMs/min",
-    "max": "/driver_n3ldp/pictureTimingMs/max",
-    "detent": "/driver_n3ldp/pictureTimingMs/snap",
-    "step": 0.5,
-    "decimals": 1,
-    "advanced_only": true
-   },
-   {
     "name": "/settings/driver_n3ldp/eyeDepth",
     "type": "float",
     "control": "slider",

@@ -27,7 +27,13 @@ const PageRow kPage[] = {
   {"handTracking", "handTracking", true, 0}, {"handsAsControllers", "handsAsControllers", true, 0}, {"controllerSmoothing", "controllerSmoothMs", false, 60, 1, 0, 200, 0}, {"controllerSensitivityPercent", "controllerSensitivity", false, 1, 100, 25, 300, 0}, {"controllerLead", "controllerExtraMs", false, 0, 1, 0, 40, 0},
   {"sharpnessPercent", "sharpness", false, 0, 100, 0, 100, 0}, {"brightnessPercent", "brightness", false, 1, 100, 50, 150, 0},
   {"contrastPercent", "contrast", false, 1, 100, 50, 150, 0}, {"saturationPercent", "saturation", false, 1, 100, 0, 200, 0}, {"vibrancePercent", "vibrance", false, 0, 100, -100, 100, 0},
-  {"hiddenArea", "hiddenAreaSize", false, 0, 1, 80, 141, 0, true}, {"pictureTimingMs", "vsyncToPhotonsMs", false, 14, 1, 5, 30, 1}, {"eyeDepth", "eyeDepthMm", false, 38, 1, 0, 60, 0}, {"renderResolution", "renderScale", false, kPageScale, 1, kPageScaleMin, 4, 1}};
+  {"hiddenArea", "hiddenAreaSize", false, 0, 1, 80, 141, 0, true},
+#ifndef _WIN32 // on Windows it is in the PC window. tools/release_linux.sh adds it to the page
+  {"pictureTimingMs", "vsyncToPhotonsMs", false, 11.5, 1, 5, 30, 1},
+#endif
+  {"eyeDepth", "eyeDepthMm", false, 38, 1, 0, 60, 0}, {"renderResolution", "renderScale", false, kPageScale, 1, kPageScaleMin, 4, 1}};
+constexpr double kTimingReset = 11.501; // SteamVR's own default for the picture timing (default.vrsettings). A slider never gives this value, so it means the page was reset
+inline double timingFor(double hz) { return hz > 0 && hz < 81 ? 14 : 11.5; } // ms from the vsync to the panel lighting up, if n3ldp.ini has 0
 constexpr int kPageRows = sizeof kPage / sizeof kPage[0];
 
 inline double pageShown(const PageRow &r, double ini) { return r.sw ? ini != 0 : r.offAtEnd && (ini <= 0 || ini * r.mul >= r.hi) ? r.hi : ini * r.mul; }

@@ -51,12 +51,11 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 18
-  In SteamVR's own settings, with "Advanced Settings" on "Show":
-  - Night mode (General): dims the picture.
-  - Prism correction (General > Accessibility): for people with double vision. Only use the values from your
-    prescription, then restart SteamVR.
-  Leave "Use Legacy Reprojection Mode" off: it freezes games until SteamVR is restarted.
+NEW IN BETA 19
+  - The picture is much calmer while your head is still. You notice it most on menus and floating windows.
+  - Picture timing now starts at 11.5 ms at 90 Hz and 14 ms at 72 Hz. If you update, your own value is kept:
+    at 90 Hz, try 11.5 ms on the "Advanced" page.
+  - The mirror window with "Steady" no longer trembles in SteamVR's empty space.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 

@@ -59,7 +59,7 @@ static class Headset {
 
 static class Pc {
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey"; // who made this release: put your own name here if you publish a changed version
-  public const string Version = "1.0.0-beta.18", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
+  public const string Version = "1.0.0-beta.19", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
   public static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
   static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName, Here = Path.GetDirectoryName(Exe);
@@ -154,6 +154,8 @@ static class Pc {
 
   // --- settings: the driver's n3ldp.ini, and one small file for this program
   public static string Get(string file, string key, string other) { try { foreach (var l in File.ReadAllLines(file)) { var m = Regex.Match(l, @"^\s*(\w+)\s*=\s*(.*?)\s*$"); if (m.Success && m.Groups[1].Value == key) return m.Groups[2].Value; } } catch (IOException) { } return other; }
+  public static double TimingFor(string hz) { return hz == "72" ? 14 : 11.5; } // as timingFor in src/driver/page.h
+  public static double Timing { get { double v = Number("vsyncToPhotonsMs", 0); return v > 0 ? v : TimingFor(Get(Ini, "displayFrequency", "90")); } }
   public static double Number(string key, double other) { double v; return double.TryParse(Get(Ini, key, ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : other; }
   [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.Synchronized)] public static void Set(string file, string key, string value) { // one at a time: several threads write window.ini
     var l = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>(); int i = l.FindIndex(x => Regex.IsMatch(x, @"^\s*" + key + @"\s*=")); if (i < 0) l.Add(key + " = " + value); else l[i] = key + " = " + value;

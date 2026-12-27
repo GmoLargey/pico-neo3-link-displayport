@@ -63,7 +63,7 @@ class Win {
   }
   void Switched(CheckBox c, Action<bool> a) { c.Checked += (o, e) => { if (!filling) a(true); }; c.Unchecked += (o, e) => { if (!filling) a(false); }; } // not Click: screen readers switch without one
   void Slide(string name, string key, Action<double> show) { // shows at once, saves when the slider rests
-    var sl = Get<Slider>(name); var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; save.Tick += (o, e) => { save.Stop(); Pc.Set(Pc.Ini, key, Num(sl.Value)); };
+    var sl = Get<Slider>(name); var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; save.Tick += (o, e) => { save.Stop(); Pc.Set(Pc.Ini, key, name == "photons" && sl.Value == Pc.TimingFor(Pc.Get(Pc.Ini, "displayFrequency", "90")) ? "0" : Num(sl.Value)); };
     sl.ValueChanged += (o, e) => { show(sl.Value); if (!filling) { save.Stop(); save.Start(); } }; show(sl.Value);
   }
   static readonly string[] Pages = { "Home", "Picture", "Tracking", "System", "Advanced" };
@@ -122,9 +122,11 @@ class Win {
   void Repeat(int hz, bool dp) { // one message can get lost, seen right after SteamVR was closed. The same rate again does nothing, so repeat until the headset leaves DisplayPort mode.
     var t = new Thread(() => { int n = 1; for (; n < (dp ? 30 : 10) && asked == hz && !closed; n++) { Thread.Sleep(200); if (dp && Headset.Rate() == 0) break; if (!Headset.SetRate(hz)) break; } Starter.Log("asked " + n + " times for " + hz + " Hz"); wake.Set(); }); t.IsBackground = true; t.Start();
   }
+  string timedFor = "";
   void ShowRate() {
     bool fresh = (DateTime.UtcNow - askedAt).TotalSeconds < 15; if (asked != 0 && s.Rate > 0 && !fresh) { missed = s.Rate != asked ? asked : 0; asked = 0; } // DisplayPort mode runs again, or still
     if (s.Rate > 0 && !fresh && File.Exists(Pc.Ini) && Pc.Get(Pc.Ini, "displayFrequency", "90") != s.Rate.ToString()) Pc.Set(Pc.Ini, "displayFrequency", s.Rate.ToString()); // changed in PICO Link
+    string hz = Pc.Get(Pc.Ini, "displayFrequency", "90"); if (hz != timedFor) { bool was = filling; filling = true; Get<Slider>("photons").Value = Pc.Timing; filling = was; timedFor = hz; } // the usual timing goes with the rate
     string now = fresh && taken ? asked.ToString() : s.Rate > 0 ? s.Rate.ToString() : Pc.Get(Pc.Ini, "displayFrequency", "90"); bool old = filling; filling = true; Get<RadioButton>("hz72").IsChecked = now == "72"; Get<RadioButton>("hz90").IsChecked = now == "90"; filling = old;
     Get<RadioButton>("hz72").IsEnabled = Get<RadioButton>("hz90").IsEnabled = s.Cable && !s.VrRuns;
     Text("hzText").Text = s.VrRuns ? "Close SteamVR to change this." : !s.Cable ? "Plug the DisplayPort cable into the headset to change this." : asked != 0 && !taken ? "The headset did not take it. Unplug the cable, plug it in again and try once more."
@@ -154,7 +156,7 @@ class Win {
   void Tool(string n) { if (Pc.SteamVRRuns) Process.Start(Pc.Tool(n)); else MessageBox.Show(w, "Start SteamVR first.", "Neo 3 Link", MessageBoxButton.OK, MessageBoxImage.Information); }
 
   void Fill() { // settings from the files, which may have been edited by hand or from inside VR
-    filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Number("vsyncToPhotonsMs", 14); Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
+    filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Timing; Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
     foreach (var sl in small) { var t = (object[])sl.Tag; sl.Value = Pc.Number((string)t[0], (double)t[1]) * (double)t[2]; } bool bare = Pc.Get(Pc.Ini, "handTracking", "0") != "0"; Get<CheckBox>("handsOn").IsChecked = bare; HandsOn(bare); Get<CheckBox>("handPads").IsChecked = Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0";
     foreach (var b in choices) { var t = (string[])b.Tag; b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1]; }
     foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("desktop").IsChecked = Pc.Get(Pc.Ini, "desktopAtStart", "0") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; Get<CheckBox>("updates").IsChecked = Update.Auto; filling = false;

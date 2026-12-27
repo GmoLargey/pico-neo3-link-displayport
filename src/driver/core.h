@@ -258,6 +258,16 @@ struct HeadPredictor {
     o.q = normalized(s.q * Q{std::cos(l / 2), a.x * h, a.y * h, a.z * h}); o.p = s.p + mix(v, kTurn, r, f) * sec;
     o.w = mix(w, kSpeed, r, f); o.v = mix(v, kSpeed, r, f); return o;
   }
+  // The weights are made for quick movement. With the head at rest they magnify the tracking's noise, more the further ahead: a headset without root on a desk is tracked to
+  // 0.13 arcmin, the picture 25 ms ahead trembled by 0.9 and a window 45 ms ahead by 2.2. So a slow head (its fastest in the last 60 ms counts) simply carries on with the speed
+  // it has, and the weights come in between 3 and 11 degrees a second. No averages: those lag behind a pulse or a jaw. Measured with src/tests/head_gentle.cpp and head_desk.cpp.
+  static double gate(double x, double lo, double hi) { const double k = std::clamp((x - lo) / (hi - lo), 0.0, 1.0); return k * k * (3 - 2 * k); }
+  Pose gentle(const Pose &s, double sec) const {
+    sec = reach(sec); Pose o = ahead(s, sec); double tw = 0, tv = 0; for (int i = 0; i < kTaps; i++) tw = std::max(tw, len(w[i])), tv = std::max(tv, len(v[i]));
+    const double kw = gate(tw, 0.05, 0.2), kv = std::max(kw, gate(tv, 0.015, 0.06)); if (kw >= 1) return o;
+    const V3 turn = rotvec(conj(s.q) * o.q), move = o.p - s.p, turn0 = s.w * sec, move0 = s.v * sec;
+    o.q = normalized(s.q * fromRotvec(turn0 + (turn - turn0) * kw)); o.p = s.p + move0 + (move - move0) * kv; o.w = s.w + (o.w - s.w) * kw; o.v = s.v + (o.v - s.v) * kv; return o;
+  }
   static double reach(double sec) { return std::clamp(sec, kFirst * 0.005, (kFirst + kRows - 1.001) * 0.005); }
 };
 

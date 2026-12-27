@@ -103,7 +103,7 @@ struct Clock {
 // So every possible assignment of the last pictures is weighed, and the best one taken: a Viterbi search.
 struct Match {
   static constexpr int kN = 192; static constexpr double kPixel = 1.2 / kN, kEarly = .0062; // small grey pictures of the middle, tangents -0.6 to 0.6
-  struct Choice { uint32_t id; double cost; int from; }; struct Pic { int slot; double at; std::vector<float> small_; std::vector<Choice> c; uint32_t best = 0, now_ = 0; Q head; double off = 0; }; std::deque<Pic> pics; double lag = .005; double worst = 0; int count = 0;
+  struct Choice { uint32_t id; double cost; int from; }; struct Pic { int slot; double at; std::vector<float> small_; std::vector<Choice> c; uint32_t best = 0, now_ = 0; Q head, calm; double off = 0; bool still = false; }; std::deque<Pic> pics; double lag = .005; double worst = 0; int count = 0;
   // How the head turned between two pictures, seen from the head: in all three directions, since a tilt moves nothing in the middle. `guess` is where to look.
   struct Turn { bool ok = false, tilt = false; Q q; }; // tilt: false when the picture does not tell it, such as a single round thing in the middle
   static Q between(Q from, Q to) { return conj(to) * from; }
@@ -121,19 +121,35 @@ struct Match {
     t.ok = std::hypot(ax, ay) < 3 && std::fabs(c) < 8; t.q = expq({ax * kPixel, ay * kPixel, c * kPixel}) * guess; return t;
   }
   static double apart(const Turn &t, Q from, Q to) { V d = logq(t.q * conj(between(from, to))) * (1 / kPixel); return std::sqrt(d.x * d.x + d.y * d.y + (t.tilt ? .25 * d.z * d.z : 0)); } // in pixels, a tilt as it shows halfway to the edge
-  void clear() { pics.clear(); lag = .005; }
+  void clear() { pics.clear(); lag = .005; rest = {}; }
   // In SteamVR's own space every head position gets its picture, and SteamVR draws it for a position it guesses once more itself: a fixed TIME before the newest one it tells,
   // whatever the frame rate. That time is found by how far things moved in the last 55 ms or more; meanwhile the head's speed has changed enough to tell.
+  // Only while the head moves (more than about 6 degrees a second): at rest there is nothing but the tracking's noise to go by, which led to a wrong time, and the picture trembled twice as much as without steadying.
   static constexpr int kTry = 11; static constexpr double kStep = .004; double miss[kTry]{}, wait = .017; int looks = 0;
   template <class R> static Q ago(const R &rec, int i, double frames) { const double f = std::clamp(frames, 0., (double)i); const int n = std::min((int)f, std::max(0, i - 1)); return i < 1 ? rec[0].head : mix(rec[i - n].head, rec[i - n - 1].head, f - n); }
+  // A head at rest: what SteamVR tells and what it draws with differ by the tracking's noise, about one arc minute, so correcting by the told position only swaps one
+  // trembling for another. There the picture itself says how it moved, against one kept from before; a line through the told positions only holds it in place slowly.
+  // If much moves in the picture by itself (a film on a screen), the two do not fit together, and only that line is used.
+  struct Rest { std::vector<float> kept; Q at, off; double fits = 1, share = 0; bool any = false; } rest;
+  Q resting(const std::vector<float> &small_, Q told, Q mean, double speed) { // speed in radians a second
+    constexpr double kArc = kPi / 10800; const double want = std::clamp((.04 - speed) / .02, 0., 1.); rest.share += std::clamp(want - rest.share, -.25, .05); if (rest.share <= 0) { rest.any = false; rest.fits = 1; return told; }
+    Q out = mean; if (!rest.any || len(logq(mean * conj(rest.at))) > 2 * kPixel) { const Q before = rest.any ? rest.off : Q{}; rest.kept = small_; rest.at = mean; rest.off = before; rest.any = true; return mix(told, out, rest.share); }
+    const Turn t = moved(rest.kept, small_, between(rest.at, mean)); if (!t.ok) return mix(told, out, rest.share);
+    Q seen = rest.off * rest.at * conj(t.q); const V d = logq(mean * conj(seen)); rest.fits += (len(d) / (2.5 * kArc) - rest.fits) * .05; rest.off = expq(d * .04) * rest.off; seen = expq(d * .04) * seen;
+    return mix(told, mix(out, seen, std::clamp((1.6 - rest.fits) / .4, 0., 1.)), rest.share);
+  }
   template <class R> void even(int slot, double at, std::vector<float> small_, const R &rec) {
     Pic p{slot, at, std::move(small_)}; int i = -1; for (int k = 0; k < (int)rec.size(); k++) if (rec[k].draw <= at) i = k; if (i < 8) return; p.now_ = rec[i].id; const int n = std::min(i, 16); const double beat = std::clamp((rec[i].draw - rec[i - n].draw) / n, .004, .04); // seconds from one to the next
     int past = (int)pics.size() - 1; while (past >= 0 && at - pics[past].at < .055) past--;
     if (past >= 0) { const Pic &o = pics[past]; int j = -1; for (int k = 0; k < (int)rec.size(); k++) if (rec[k].id == o.now_) j = k;
-      if (j >= 6) { Turn t = moved(o.small_, p.small_, between(ago(rec, j, wait / beat), ago(rec, i, wait / beat))); if (t.ok) { for (int k = 0; k < kTry; k++) { const double e = apart(t, ago(rec, j, k * kStep / beat), ago(rec, i, k * kStep / beat)); miss[k] = miss[k] * .998 + std::min(e * e, 4.); } worst += (apart(t, ago(rec, j, wait / beat), ago(rec, i, wait / beat)) - worst) * .03; looks++; } } }
+      if (j >= 6) { Turn t = moved(o.small_, p.small_, between(ago(rec, j, wait / beat), ago(rec, i, wait / beat))); if (t.ok && len(logq(between(ago(rec, j, wait / beat), ago(rec, i, wait / beat)))) > kPixel) { for (int k = 0; k < kTry; k++) { const double e = apart(t, ago(rec, j, k * kStep / beat), ago(rec, i, k * kStep / beat)); miss[k] = miss[k] * .998 + std::min(e * e, 4.); } worst += (apart(t, ago(rec, j, wait / beat), ago(rec, i, wait / beat)) - worst) * .03; looks++; } } }
     if (looks > 60) { const int b = std::clamp((int)(std::min_element(miss, miss + kTry) - miss), 1, kTry - 2); const double l = miss[b - 1], m = miss[b], h = miss[b + 1], c = l - 2 * m + h; if (c > 1e-9) wait += (kStep * (b + std::clamp((l - h) / (2 * c), -1., 1.)) - wait) * .05; }
     pics.push_back(std::move(p)); count++; const double f = wait / beat;
-    for (auto &q : pics) for (int k = 0; k < (int)rec.size(); k++) if (rec[k].id == q.now_) { const int r = std::max(0, k - (int)std::lround(f)); q.best = rec[r].id; q.head = ago(rec, k, f); if (q.slot == slot) lag += (at - rec[r].draw - lag) * .03; }
+    for (auto &q : pics) for (int k = 0; k < (int)rec.size(); k++) if (rec[k].id == q.now_) { const int r = std::max(0, k - (int)std::lround(f)); q.best = rec[r].id; if (!q.still) q.head = ago(rec, k, f); if (q.still) { q.head = q.calm; continue; } if (q.slot != slot) continue; lag += (at - rec[r].draw - lag) * .03;
+      const int a = std::max(0, k - 9); const double half = (k - a) / 2.; V m, tilt_; double z = 0; for (int l = a; l <= k; l++) { const V d = logq(rec[l].head * conj(rec[k].head)); m = m + d * (1. / (k - a + 1)); tilt_ = tilt_ + d * (l - a - half); z += (l - a - half) * (l - a - half); }
+      const Q mean = expq(m + tilt_ * ((half - f) / std::max(z, 1.))) * rec[k].head; // a straight line through them, at the picture's own moment: an average would lag behind a slow turn
+      const double speed = k > a + 4 ? len(logq(rec[k].head * conj(rec[a].head))) / std::max(rec[k].draw - rec[a].draw, .01) : 1;
+      q.calm = resting(q.small_, q.head, mean, speed); q.still = true; }
   }
   template <class R> void add(int slot, double at, std::vector<float> small_, const R &rec) { // rec: the records so far, oldest first, .id .draw (on our clock) .head; the ones up to `at` have to be there
     Pic p{slot, at, std::move(small_)}; int last = -1, first = 0; for (int i = 0; i < (int)rec.size(); i++) { if (rec[i].draw - kEarly <= at) last = i; if (rec[i].draw < at - .11) first = i + 1; } if (last < 0) return; first = std::max({0, std::min(first, last), last - 13}); int skip = 1; /* how many records on this picture should be, going by the time between the two */ std::vector<int> prev; Turn t;
