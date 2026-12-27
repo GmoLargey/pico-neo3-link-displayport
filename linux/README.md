@@ -16,7 +16,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 - **SteamVR**, started once and closed again, and `python3`
 - The headset's cable with both plugs, DisplayPort and USB
 - On a Steam Deck, a DisplayPort adapter or dock **with its own power connected**. Without it, my headset kept losing the picture when a game started.
-- For touch without root, hand tracking and body trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.15), see "Without USB debugging" there
+- For touch without root, hand tracking and body trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.16), see "Without USB debugging" there
 
 ## Start
 

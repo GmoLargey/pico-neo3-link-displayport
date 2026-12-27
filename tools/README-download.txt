@@ -51,16 +51,16 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 15
-  - "Adjust hidden area": holding both grips and pushing the right stick now also works without root.
-    Restart the game afterwards. Some games ignore the hidden area.
+NEW IN BETA 16
+  - Updates with one click: press "Update now" when a new version is out.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 
 UPDATE FROM AN EARLIER BETA
-  "Neo 3 Link" tells you when a new version is out. You can also press "Check for updates" at the bottom left.
-  Download the new zip and unpack it.
-  Close SteamVR and the mirror window, start the new "Neo 3 Link" and press Update for the PC.
+  From beta 16 on: "Neo 3 Link" tells you when a new version is out. Press "Update now" and it does the rest.
+  If SteamVR is open, it asks before closing it. You can also press "Check for updates" at the bottom left.
+  From beta 15 or older: unpack this zip, close SteamVR and the mirror window, start the new "Neo 3 Link"
+  and press Update for the PC.
   From beta 5 or older, press Update for the headset too.
   Your settings are kept.
 

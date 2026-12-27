@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 15](../../releases/tag/v1.0.0-beta.15)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 16](../../releases/tag/v1.0.0-beta.16)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,12 +19,14 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.15), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.16), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
 
 **No USB debugging?** Download `Neo3Link-headset-app-….apk` from the same page in the headset's browser, then install it in **File Manager > APKs**.
+
+**Updates:** when a new version is out, press **Update now** in the window. It downloads and installs it, and keeps your settings. If SteamVR is open, it asks before closing it. Beta 15 and older can't do that yet: download the zip once more and press **Update** under "This PC".
 
 ![The Neo 3 Link window](docs/window.png)
 
@@ -116,7 +118,7 @@ Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` fr
 ## Good to know
 
 - **Rooted headset:** choose **Grant** when Magisk asks. Touch then goes through the cable instead of Wi-Fi.
-- **Privacy:** the app sends touch, button, hand and position data to your PC over your home network, unencrypted. Nothing goes to the internet, except that the PC window asks GitHub for new versions. You can switch that off.
+- **Privacy:** the app sends touch, button, hand and position data to your PC over your home network, unencrypted. Nothing goes to the internet, except that the PC window asks GitHub for new versions, and downloads one when you press **Update now**. You can switch the asking off.
 - **Tested with:** one rooted headset and one without root, Windows 11, RTX 3080 Ti. AMD cards are untested. The Neo 3 Pro and Business Streaming aren't supported.
 - **Linux:** there's an experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has only run on my Steam Deck.
 - **Source:** [`src`](src), built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs).

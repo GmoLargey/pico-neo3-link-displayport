@@ -59,7 +59,7 @@ static class Headset {
 
 static class Pc {
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey"; // who made this release: put your own name here if you publish a changed version
-  public const string Version = "1.0.0-beta.15", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
+  public const string Version = "1.0.0-beta.16", AppVersion = "1.0.0-beta.6" /* of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same one again */, App = "io.github.gmolargey.n3ldp", Guide = "https://github.com/GmoLargey/pico-neo3-link-displayport";
   public static string Env(string n, string other) { var v = Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? other : v; }
   static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName, Here = Path.GetDirectoryName(Exe);
@@ -93,6 +93,9 @@ static class Pc {
     string kill = Path.Combine(Environment.SystemDirectory, "taskkill.exe"); Func<int, bool> gone = s => { for (int i = 0; i < s * 5; i++) { if (!Running(Parts)) return true; System.Threading.Thread.Sleep(200); } return false; };
     bool ok = false; for (int i = 0; i < 5 && !ok; i++) { Run(kill, "/im vrmonitor.exe"); ok = gone(3); } // again, as one that is still starting does not listen
     if (!ok) { Starter.Log("SteamVR did not close by itself"); foreach (var p in Parts) if (Running(p)) Run(kill, "/f /im " + p + ".exe"); gone(3); }
+  }
+  public static void CloseTools() { // the mirror and the hidden area window: their files are replaced too. A recording is finished before the mirror closes
+    foreach (var n in new[] { "n3ldp_mirror", "n3ldp_hidden" }) foreach (var p in Process.GetProcessesByName(n)) using (p) try { p.CloseMainWindow(); p.WaitForExit(10000); } catch (Exception) { }
   }
   public static void RestartSteamVR() { // Steam needs a moment to notice that SteamVR has ended, and ignores a start before that
     StopSteamVR(); for (int n = 0; n < 3 && !SteamVRRuns; n++) { System.Threading.Thread.Sleep(2000); StartSteamVR(); for (int i = 0; i < 30 && !SteamVRRuns; i++) System.Threading.Thread.Sleep(200); }
@@ -159,7 +162,7 @@ static class Pc {
   public static readonly string Own = Path.Combine(Target, "window.ini");
 
   // --- the copy that stays on this PC, so the unpacked download is not needed any more
-  public static string Kept { get { return Path.Combine(Target, "setup", "Neo 3 Link.exe"); } }
+  public const string WindowFile = "Neo 3 Link.exe"; public static string Kept { get { return Path.Combine(Target, "setup", WindowFile); } }
   public static string StarterFile { get { const string n = "Neo 3 Link Auto-Start.exe"; string k = Path.Combine(Target, "setup", "files", "pc", n); return File.Exists(k) ? k : Path.Combine(Files, "pc", n); } }
   static void Put(string from, string to) { // the old file may still be held for a moment: by the helper on its way out, or by a virus scanner
     var b = File.ReadAllBytes(from); for (int i = 0; ; i++) try { File.WriteAllBytes(to, b); return; } catch (IOException) { if (i >= 60) throw; System.Threading.Thread.Sleep(250); }

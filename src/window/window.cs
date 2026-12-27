@@ -38,7 +38,7 @@ class Win {
     Btn("xr").Click += (o, e) => { var t = new Thread(() => { try { Pc.XrSteamVR(); } catch (System.ComponentModel.Win32Exception) { /* permission refused */ } Starter.Log("OpenXR runtime: " + (Pc.XrOther() == "" ? "SteamVR" : Pc.XrOther())); wake.Set(); }); t.IsBackground = true; t.Start(); };
     Btn("reset").Click += (o, e) => { if (!Ask("Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini.")) return; Pc.Reset(); Fill(); Starter.Log("settings reset"); Show(s); };
     Btn("hidden").Click += (o, e) => Process.Start(Pc.Tool("n3ldp_hidden.exe")); Btn("mirror").Click += (o, e) => Tool("n3ldp_mirror.exe"); Btn("ini").Click += (o, e) => Process.Start("notepad.exe", "\"" + Pc.Ini + "\"");
-    Btn("update").Click += (o, e) => { if (Update.Known != "") Update.Page(); else LookForUpdate(true); }; Btn("newsGet").Click += (o, e) => Update.Page(); Btn("newsLater").Click += (o, e) => { later = true; ShowUpdate(""); };
+    Btn("update").Click += (o, e) => { did = ""; if (Update.Known != "") { later = false; wanted = true; ShowUpdate(""); } else LookForUpdate(true); }; Btn("newsGet").Click += (o, e) => UpdateNow(); Btn("newsPage").Click += (o, e) => { if (did != "") Update.News(); else Update.Page(); }; Btn("newsLater").Click += (o, e) => { if (did != "") did = ""; else later = true; ShowUpdate(""); };
     Switched(Get<CheckBox>("updates"), on => { Update.Auto = on; ShowUpdate(""); if (on) LookForUpdate(false); }); ShowUpdate("");
     foreach (var n in new[] { "kofi", "sponsor" }) { var link = Btn(n); link.Click += (o, e) => Process.Start((string)link.ToolTip); }
     Btn("guide").Click += (o, e) => Process.Start(Pc.Guide + "#readme"); Btn("help").Click += (o, e) => Process.Start(Pc.Guide + "/issues");
@@ -131,15 +131,23 @@ class Win {
       : missed != 0 ? "The headset stayed at " + s.Rate + " Hz. Choose " + missed + " Hz again." : Changing ? "Changing to " + asked + " Hz..."
       : asked != 0 ? "Set to " + asked + " Hz. Start DisplayPort mode in the headset again, then SteamVR." : "After a change the headset goes back to standalone. Start DisplayPort mode again, then SteamVR.";
   }
-  bool later, asking; // the bar was put away; a question to GitHub is under way
+  bool later, asking, wanted; string did = ""; // the bar was put away; a question to GitHub is under way; the user asked to see the bar; what an update has just done
   void ShowUpdate(string answer) { // the line under the version, and the bar on top when there is something newer
     string t = Update.Known; var b = Btn("update"); b.Content = t != "" ? Update.Say(t) + " is out" : answer != "" ? answer : "Check for updates"; b.Foreground = t != "" ? Good : C("#9DB4BA"); b.IsEnabled = !asking;
-    Text("newsText").Text = t == "" ? "" : Update.Say(t) + " is out. You have " + Update.Say(Pc.Version).ToLowerInvariant() + "."; Get<Border>("news").Visibility = t != "" && !later && Update.Auto ? Visibility.Visible : Visibility.Collapsed;
+    Text("newsText").Text = t == "" ? "" : Update.Say(t) + " is out. You have " + Update.Say(Pc.Version).ToLowerInvariant() + "."; if (did != "") Text("newsText").Text = did;
+    Get<Border>("news").Visibility = did != "" || t != "" && !later && (Update.Auto || wanted) ? Visibility.Visible : Visibility.Collapsed; Btn("newsGet").Visibility = did == "" ? Visibility.Visible : Visibility.Collapsed; Btn("newsGet").IsEnabled = !busy; Btn("newsLater").Content = did == "" ? "Later" : "OK";
   }
   void LookForUpdate(bool asked) { // by hand it always asks and says what came out; by itself at most once an hour, and quietly
-    if (asking || !asked && (!Update.Auto || !Update.Due(1))) return; asking = true; if (asked) later = false; ShowUpdate(asked ? "Checking..." : "");
-    Update.Ask(ok => w.Dispatcher.BeginInvoke((Action)(() => { asking = false; ShowUpdate(!asked ? "" : ok ? "You have the newest version" : "GitHub can't be reached. Try again"); if (asked && Update.Known != "") Get<Border>("news").Visibility = Visibility.Visible; })));
+    if (asking || !asked && (!Update.Auto || !Update.Due(1))) return; asking = true; if (asked) { later = false; wanted = true; } ShowUpdate(asked ? "Checking..." : "");
+    Update.Ask(ok => w.Dispatcher.BeginInvoke((Action)(() => { asking = false; ShowUpdate(!asked ? "" : ok ? "You have the newest version" : "GitHub can't be reached. Try again"); })));
   }
+  void UpdateNow() { // SteamVR stays open until the download is there and has been checked
+    string tag = Update.Known; if (busy || tag == "") return; if (Pc.SteamVRRuns && !Ask("SteamVR has to close for the update. Save your game first.\n\nUpdate now?")) return; later = true; ShowUpdate("");
+    Work("Updating to " + Update.Say(tag).ToLowerInvariant(), l => { bool ok = false; try {
+      string exe = Update.Fetch(tag, l); if (Pc.SteamVRRuns) { l("Closing SteamVR..."); Pc.StopSteamVR(); } Pc.CloseTools(); l("Starting the new version. It takes over from this window."); Starter.Log("update: " + Pc.Version + " hands over to " + tag);
+      Process.Start(new ProcessStartInfo(exe, "--update") { UseShellExecute = false }); ok = true; return 0; } finally { if (!ok) w.Dispatcher.BeginInvoke((Action)(() => { later = false; wanted = true; ShowUpdate(""); })); } });
+  }
+  void Updated() { did = "Updated to " + Update.Say(Pc.Version).ToLowerInvariant() + "."; string app = Pc.Get(Pc.Own, "headsetApp", ""); if (app != "" && app != Pc.AppVersion) did += " The headset app has an update too: connect the headset by USB and press Update."; ShowUpdate(""); }
   static string Num(double v) { return v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture); }
   IntPtr Hook(IntPtr h, int m, IntPtr a, IntPtr b, ref bool done) { if (m == 0x219) { usb = true; wake.Set(); } return IntPtr.Zero; }
   bool Ask(string q) { return MessageBox.Show(w, q, "Neo 3 Link", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK; }
@@ -189,13 +197,14 @@ class Win {
       if (Environment.GetEnvironmentVariable("N3LDP_TARGET") == null) Process.Start("explorer.exe", "/select,\"" + f + "\""); // not in tests
     } catch (Exception e) { MessageBox.Show(w, e.Message, "Neo 3 Link", MessageBoxButton.OK, MessageBoxImage.Warning); }
   }
-  void InstallPc() { Work("Installing on this PC", l => { bool tray = Starter.Alive; Starter.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "' -PicoLink '" + Pc.PicoLink.Replace("'", "''") + "'", l); if (r == 0) { Pc.Keep(); l("This window is now on the desktop and in the Start menu: Neo 3 Link. You can delete the unpacked download."); if (Pc.AutoStart) Pc.AutoStart = true; } Starter.Log("installed from the window, " + Pc.Version + ": " + r); if (tray && Pc.AutoStart) Starter.Launch(); return r; }); }
+  void InstallPc() { InstallPc(false); }
+  void InstallPc(bool update) { Work(update ? "Updating this PC" : "Installing on this PC", l => { bool tray = Starter.Alive; Starter.Stop(); int r = Pc.Script(@"pc\install.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "' -PicoLink '" + Pc.PicoLink.Replace("'", "''") + "'", l); if (r == 0) { Pc.Keep(); if (!update) l("This window is now on the desktop and in the Start menu: Neo 3 Link. You can delete the unpacked download."); if (Pc.AutoStart) Pc.AutoStart = true; } Starter.Log((update ? "updated to " : "installed from the window, ") + Pc.Version + ": " + r); if (tray && Pc.AutoStart) Starter.Launch(); if (update && r == 0) Process.Start(new ProcessStartInfo(Pc.Kept, "--updated") { UseShellExecute = false, WorkingDirectory = System.IO.Path.GetDirectoryName(Pc.Kept) }); return r; }); } // the kept copy takes over and removes the unpacked one
   void InstallHmd() { Work("Installing on the headset", l => Pc.Script(@"headset\install.ps1", "", l)); }
 
   void Work(string title, Func<Action<string>, int> job) {
-    if (busy) return; busy = true; Page("Home"); Show(s); var log = Text("log"); log.Text = title + "...\n"; log.Foreground = Light; Get<Border>("logBox").Visibility = Visibility.Visible;
+    if (busy) return; busy = true; Page("Home"); Show(s); ShowUpdate(""); var log = Text("log"); log.Text = title + "...\n"; log.Foreground = Light; Get<Border>("logBox").Visibility = Visibility.Visible;
     Action<string> line = t => w.Dispatcher.BeginInvoke((Action)(() => { log.Text += t + "\n"; Get<ScrollViewer>("logScroll").ScrollToEnd(); }));
-    var th = new Thread(() => { int r; try { r = job(line); } catch (Exception e) { line(e.Message); r = 1; } w.Dispatcher.BeginInvoke((Action)(() => { log.Text += r == 0 ? "Finished." : "It did NOT finish. See the message above."; log.Foreground = r == 0 ? Light : Wait; Get<ScrollViewer>("logScroll").ScrollToEnd(); busy = false; jobs++; Fill(); Again(); })); }); th.IsBackground = true; th.SetApartmentState(ApartmentState.STA); th.Start();
+    var th = new Thread(() => { int r; try { r = job(line); } catch (Exception e) { line(e.Message); r = 1; } w.Dispatcher.BeginInvoke((Action)(() => { log.Text += r == 0 ? "Finished." : "It did NOT finish. See the message above."; log.Foreground = r == 0 ? Light : Wait; Get<ScrollViewer>("logScroll").ScrollToEnd(); busy = false; jobs++; Fill(); ShowUpdate(""); Again(); })); }); th.IsBackground = true; th.SetApartmentState(ApartmentState.STA); th.Start();
   }
 
   string noted = ""; void Note(State n) { string t = (n.Cable ? "cable in" : "cable out") + (n.Dp ? ", DisplayPort mode on" : ", DisplayPort mode off") + (n.Rate > 0 ? ", " + n.Rate + " Hz" : "") + (n.VrRuns ? ", SteamVR runs" : ""); if (t != noted) { noted = t; Starter.Log("window: " + t); } }
@@ -219,7 +228,7 @@ class Win {
     bool first; using (var m = new Mutex(true, "n3ldp-window", out first)) {
       if (!first) { if (Others(false)) return 0; try { if (!m.WaitOne(5000)) return 1; } catch (AbandonedMutexException) { } } // a newer download takes over from an older window
       if (Pc.Installed && Pc.AutoStart) Starter.Launch(); // switched on but not running, for example after an installation from the command line
-      var win = new Win(); win.Show(new State { SteamVR = true, PicoLink = Pc.HasPicoLink, Installed = Pc.Installed, Current = true, AppSeen = Pc.Get(Pc.Own, "headsetApp", "") }); var t = new Thread(win.Loop); t.IsBackground = true; t.Start(); win.LookForUpdate(false); new Application().Run(win.w); m.ReleaseMutex(); return 0;
+      var win = new Win(); win.Show(new State { SteamVR = true, PicoLink = Pc.HasPicoLink, Installed = Pc.Installed, Current = true, AppSeen = Pc.Get(Pc.Own, "headsetApp", "") }); var t = new Thread(win.Loop); t.IsBackground = true; t.Start(); win.LookForUpdate(false); string how = a.Length > 0 ? a[0] : ""; if (how == "--update") win.InstallPc(true); else { if (how == "--updated") win.Updated(); Update.Clean(); } new Application().Run(win.w); m.ReleaseMutex(); return 0;
     }
   }
   static bool Others(bool close) { // this same program open already? Then show that. Other copies are closed, as their files may have to be replaced.
