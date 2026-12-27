@@ -25,7 +25,9 @@
   "contrastPercent": 100,
   "saturationPercent": 100,
   "vibrancePercent": 0,
-  "hiddenArea": 141,
+  "fringeRed": 0,
+  "fringeBlue": 0,
+  "hiddenArea": 115,
   "eyeDepth": 38,
   "renderResolution": 1.5
  }

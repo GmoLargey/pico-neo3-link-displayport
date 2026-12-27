@@ -151,7 +151,8 @@ inline Stock decodeStock(const uint8_t *b) {
 struct Lens { // PICO's own values; the ones in use come from distortion.ini
   double k[11] = {1.0, 0.346444, 0.548571, 0.012183, 0.321964, 0.80845, 1.781837, 0.000025, 0.725699, 0.739226, 0.752608}, colour[6] = {-0.002894, -0.007057, 0.0062, 0.01459, -0.007586, 0.01529}, perTan = 0.040326;
 };
-struct Optics { float ipd = 0.0635f, axis[4] = {0, 0, 0, 0}; Lens lens; };
+constexpr double kFringeStep = 0.0005; // one step of the red and blue sliders: 0.025 % at the edge of the view, about a quarter of a pixel of the panel. Towards the middle it fades like CHROMATIC_ABERRATION_1 and _3
+struct Optics { float ipd = 0.0635f, axis[4] = {0, 0, 0, 0}; Lens lens; float fringe[2] = {0, 0}; /* red, blue: on top of the lens profile, in steps */ };
 inline double lensPoly(const double *k, double r) { // r = squared tangent of the view angle at the panel
   double s = 0; for (int i = 10; i >= 0; i--) s = s * r + k[i];
   return s;
@@ -164,7 +165,7 @@ inline void distort(const Optics &o, int eye, float u, float v, float rgb[3][2])
   y -= o.axis[eye * 2 + 1] / 63.07 * 0.969858;
   const double k = 1920 * 0.5 * 0.120362 / 3664 / o.lens.perTan;
   double X = (2 * x - 1) * k, Y = (1 - 2 * y) * k, r = X * X + Y * Y, q = std::sqrt(r), g = lensPoly(o.lens.k, r); const double *c6 = o.lens.colour;
-  double s[3] = {(1 + c6[0] + c6[1] * r + c6[4] * q) * g, g, (1 + c6[2] + c6[3] * r + c6[5] * q) * g};
+  double s[3] = {(1 + c6[0] + (c6[1] + o.fringe[0] * kFringeStep) * r + c6[4] * q) * g, g, (1 + c6[2] + (c6[3] + o.fringe[1] * kFringeStep) * r + c6[5] * q) * g};
   for (int c = 0; c < 3; c++) { rgb[c][0] = (float)(0.5 * (1 + X * s[c] / kImageTan)); rgb[c][1] = (float)(0.5 * (1 + Y * s[c] / kImageTan)); }
 }
 

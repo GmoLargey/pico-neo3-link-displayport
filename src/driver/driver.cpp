@@ -65,7 +65,7 @@ struct Settings {
     s.udpPort = (int)c.num("testUdpPort", 0); s.window = c.num("testWindow", 0) != 0; s.testW = (int)c.num("testRenderWidth", 0); s.testH = (int)c.num("testRenderHeight", 0); s.boundary = c.num("useHeadsetBoundary", 1) != 0;
     s.wifi = c.num("headsetApp", 1) != 0; snprintf(s.address, sizeof s.address, "%s", c.str("headsetAddress", "").c_str()); for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;
     s.pads = c.num("picoControllers", 1) != 0; s.sound = c.num("headsetSound", 1) != 0; s.soundUsb = c.str("testSoundUsb", "VID_2D40&PID_0016");
-    s.mask = c.num("hiddenAreaSize", 0) / 100; s.mask = s.mask <= 0 || s.mask >= kMaskOff ? 0 : std::max(s.mask, kMaskMin);
+    s.mask = c.num("hiddenAreaSize", 115) / 100; s.mask = s.mask <= 0 || s.mask >= kMaskOff ? 0 : std::max(s.mask, kMaskMin);
     return s;
   }
 };
@@ -342,7 +342,7 @@ struct Tracker : vr::ITrackedDeviceServerDriver {
 class Session {
 public:
   Hmd hmd; Controller ctrl[2]{Controller(0), Controller(1)}; HandDevice bare[2]{HandDevice(0), HandDevice(1)}; std::atomic<bool> bareSeen[2]{}; std::unique_ptr<Tracker> body[kPartCount]; std::atomic<bool> bodySeen{false};
-  std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, boundaryDirty{false}, gotAxis{false}, gotIpd{false}, saveLatency{false}; std::atomic<int> battery[2]{-1, -1};
+  std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, fringeDirty{false}, boundaryDirty{false}, gotAxis{false}, gotIpd{false}, saveLatency{false}; std::atomic<int> battery[2]{-1, -1};
   std::vector<std::pair<float, float>> boundary; std::mutex boundaryLock;
   bool start() {
     Settings s = cfg(); if (s.udpPort) tx_.reset(new UdpTransport(s.udpPort)); else tx_.reset(new HidTransport);
@@ -688,6 +688,11 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     }
     pageThere_ = true; if (changed) { iniRead_ = false; loadIni(); }
   }
+  void applyFringes() { // red and blue of the lens correction, also while a slider on SteamVR's page is still moving
+    float want[2] = {0, 0}; for (const PageRow &r : kPage) if (const int c = !strcmp(r.ini, "fringeRed") ? 0 : !strcmp(r.ini, "fringeBlue") ? 1 : -1; c >= 0) {
+      double v = raw_.num(r.ini, r.def), p; if (g_settings && pageThere_ && pageRead(r, p) && !pageSame(p, page_[&r - kPage])) v = pageIni(r, p); want[c] = (float)std::clamp(v, (double)r.lo, (double)r.hi); }
+    auto &o = s_->hmd.optics; std::lock_guard l(s_->hmd.lock); if (o.fringe[0] == want[0] && o.fringe[1] == want[1]) return; o.fringe[0] = want[0]; o.fringe[1] = want[1]; s_->fringeDirty = true;
+  }
   void save(const std::string &key, double value, const char *format = "%.1f") { // rewrites the one line, keeps the rest of the file
     std::string t; { std::ifstream f(ini_, std::ios::binary); std::stringstream b; b << f.rdbuf(); t = b.str(); } if (t.empty()) return;
     char n[32]; snprintf(n, sizeof n, format, value); raw_.kv[key] = n; const std::string v = key + " = " + n; size_t a = t.rfind("\n" + key + " "), e;
@@ -820,7 +825,7 @@ public:
     { std::ifstream f(home() / "distortion.ini", std::ios::binary); std::stringstream t; t << f.rdbuf(); Config c; c.parse(t.str()); s_->hmd.optics.lens = lensFrom(c); logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini"); }
     s_->start();
     for (int i = 0; i < 200 && !(s_->gotAxis && s_->gotIpd); i++) Sleep(10); // have lens calibration before SteamVR asks for them
-    s_->opticsDirty = false; firstRoom();
+    s_->opticsDirty = false; applyFringes(); s_->fringeDirty = false; firstRoom();
     if (!g_host->TrackedDeviceAdded("PICO-N3L-DP", vr::TrackedDeviceClass_HMD, &s_->hmd)) { logf("SteamVR refused the headset"); s_.reset(); return vr::VRInitError_Init_HmdNotFound; }
 #ifdef _WIN32
     if (s.picture && !g_host->TrackedDeviceAdded("PICO-N3L-PICTURE", vr::TrackedDeviceClass_DisplayRedirect, &g_pictureDevice)) logf("SteamVR refused the picture adjustments");
@@ -842,6 +847,7 @@ public:
     }
     uint32_t hid = s_->hmd.id; if (hid == ~0u) return;
     if (s_->opticsDirty.exchange(false)) { s_->hmd.applyIpd(); g_host->VendorSpecificEvent(hid, vr::VREvent_LensDistortionChanged, "", 0); logf("optics updated, ipd %.1f mm", s_->hmd.optics.ipd * 1000); }
+    if (s_->fringeDirty.exchange(false)) g_host->VendorSpecificEvent(hid, vr::VREvent_LensDistortionChanged, "", 0); // SteamVR asks for the lens mesh again, a few ms of work
     if (cfg().eyeDepth != s_->hmd.depthShown) { s_->hmd.applyIpd(); logf("eyes %.0f mm behind the tracked point", s_->hmd.depthShown * 1000); }
     if (s_->boundaryDirty.exchange(false)) newBoundary(); runWalls(nowSeconds());
     for (int h = 0; h < 2; h++) {
@@ -856,7 +862,7 @@ public:
     }
     double now = nowSeconds();
     if (now > nextCheck_) { nextCheck_ = now + 1; if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); }
-    if (now > nextPage_) { nextPage_ = now + 0.25; repairGames(); if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyPads(); showDesktop(); }
+    if (now > nextPage_) { nextPage_ = now + 0.25; repairGames(); if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000); pagePaths(); syncPage(); applyFringes(); applyPads(); showDesktop(); }
 #ifdef _WIN32
     if (now > nextRing_) nextRing_ = now + 0.02, sliderRing(now);
     if (now > nextPicture_ && cfg().picture) nextPicture_ = now + 0.02, sharePicture();

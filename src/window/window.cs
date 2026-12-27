@@ -56,6 +56,7 @@ class Win {
     Btn("gestures").Click += (o, e) => { if (hands == null) hands = Gestures(); if (hands.Owner == null) hands.Owner = w; hands.Show(); hands.Activate(); };
     Small("pictureMore", "Sharpening", "sharpness", 0, 100, 5, 0, 100, " %"); Small("pictureMore", "Brightness", "brightness", 50, 150, 5, 1, 100, " %"); Small("pictureMore", "Contrast", "contrast", 50, 150, 5, 1, 100, " %");
     Small("pictureMore", "Saturation", "saturation", 0, 200, 5, 1, 100, " %"); Small("pictureMore", "Vibrance", "vibrance", -100, 100, 5, 0, 100, " %");
+    Small("fringes", "Red", "fringeRed", -40, 40, 1, 0, 1, ""); Small("fringes", "Blue", "fringeBlue", -40, 40, 1, 0, 1, "");
     Small("tracking", "Smoothing", "controllerSmoothMs", 0, 200, 5, 60, 1, " ms"); Small("tracking", "Sensitivity", "controllerSensitivity", 25, 300, 5, 1, 100, " %"); Small("tracking", "Fast lead", "controllerExtraMs", 0, 40, 1, 0, 1, " ms"); Small("depth", "Eye depth", "eyeDepthMm", 0, 60, 1, 38, 1, " mm"); Small("room", "Floor height", "floorHeightCm", -30, 30, 1, 0, 1, " cm");
     w.MaxHeight = SystemParameters.WorkArea.Height;
     w.SourceInitialized += (o, e) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(w).Handle).AddHook(Hook);
@@ -69,7 +70,7 @@ class Win {
   static readonly string[] Pages = { "Home", "Picture", "Tracking", "System", "Advanced" };
   readonly List<Slider> small = new List<Slider>(); // the short ones: Tag is {key, default, factor}
   void Small(string panel, string label, string key, double lo, double hi, double step, double def, double factor, string unit) {
-    bool quick = panel == "pictureMore"; // seen at once in the headset
+    bool quick = panel == "pictureMore" || panel == "fringes"; // seen at once in the headset
     var name = new TextBlock { Text = label, Width = 130, VerticalAlignment = VerticalAlignment.Center }; var value = new TextBlock { Width = 64, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     var sl = new Slider { Minimum = lo, Maximum = hi, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center, Tag = new object[] { key, def, factor } };
     System.Windows.Automation.AutomationProperties.SetAutomationId(sl, key); System.Windows.Automation.AutomationProperties.SetName(sl, label); DockPanel.SetDock(value, Dock.Right);
@@ -156,7 +157,7 @@ class Win {
   void Tool(string n) { if (Pc.SteamVRRuns) Process.Start(Pc.Tool(n)); else MessageBox.Show(w, "Start SteamVR first.", "Neo 3 Link", MessageBoxButton.OK, MessageBoxImage.Information); }
 
   void Fill() { // settings from the files, which may have been edited by hand or from inside VR
-    filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Timing; Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
+    filling = true; bool there = File.Exists(Pc.Ini); Ready(there); Get<Slider>("photons").Value = Pc.Timing; timedFor = Pc.Get(Pc.Ini, "displayFrequency", "90"); Get<Slider>("scale").Value = Pc.Number("renderScale", 1.5);
     foreach (var sl in small) { var t = (object[])sl.Tag; sl.Value = Pc.Number((string)t[0], (double)t[1]) * (double)t[2]; } bool bare = Pc.Get(Pc.Ini, "handTracking", "0") != "0"; Get<CheckBox>("handsOn").IsChecked = bare; HandsOn(bare); Get<CheckBox>("handPads").IsChecked = Pc.Get(Pc.Ini, "handsAsControllers", "0") != "0";
     foreach (var b in choices) { var t = (string[])b.Tag; b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1]; }
     foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1"; Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0"; Get<CheckBox>("desktop").IsChecked = Pc.Get(Pc.Ini, "desktopAtStart", "0") != "0"; Get<CheckBox>("auto").IsChecked = Pc.AutoStart; Get<CheckBox>("updates").IsChecked = Update.Auto; filling = false;

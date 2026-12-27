@@ -5,43 +5,6 @@
   "driver": "n3ldp",
   "values": [
    {
-    "name": "/settings/driver_n3ldp/picoControllers",
-    "type": "bool",
-    "control": "toggle",
-    "label": "PICO controllers",
-    "text": "Off to use other controllers. Restart SteamVR the first time."
-   },
-   {
-    "name": "/settings/driver_n3ldp/handTracking",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Hand tracking (experimental)",
-    "text": "Put the controllers down. Needs the headset app."
-   },
-   {
-    "name": "/settings/driver_n3ldp/handsAsControllers",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Hands act as controllers",
-    "text": "Only for games that ignore real hands."
-   },
-   {
-    "name": "/settings/driver_n3ldp/headsetSound",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Headset sound and microphone",
-    "text": "Devices you choose under Audio go first.",
-    "windows_only": true
-   },
-   {
-    "name": "/settings/driver_n3ldp/desktopAtStart",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Show my desktop when SteamVR starts",
-    "text": "Opens SteamVR's menu with desktop 1.",
-    "windows_only": true
-   },
-   {
     "name": "/settings/driver_n3ldp/floorHeight",
     "type": "float",
     "control": "slider",
@@ -51,109 +14,6 @@
     "detent": "/driver_n3ldp/floorHeight/snap",
     "step": 1,
     "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/vibrationPercent",
-    "type": "float",
-    "control": "slider",
-    "label": "Vibration (%)",
-    "min": "/driver_n3ldp/vibrationPercent/min",
-    "max": "/driver_n3ldp/vibrationPercent/max",
-    "detent": "/driver_n3ldp/vibrationPercent/snap",
-    "step": 5,
-    "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/vibrationLength",
-    "type": "float",
-    "control": "slider",
-    "label": "Vibration length (ms, shorter is steadier, 100 is no limit)",
-    "min": "/driver_n3ldp/vibrationLength/min",
-    "max": "/driver_n3ldp/vibrationLength/max",
-    "detent": "/driver_n3ldp/vibrationLength/snap",
-    "step": 5,
-    "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/stickDeadzonePercent",
-    "type": "float",
-    "control": "slider",
-    "label": "Stick dead zone (%)",
-    "min": "/driver_n3ldp/stickDeadzonePercent/min",
-    "max": "/driver_n3ldp/stickDeadzonePercent/max",
-    "detent": "/driver_n3ldp/stickDeadzonePercent/snap",
-    "step": 1,
-    "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/controllerSmoothing",
-    "type": "float",
-    "control": "slider",
-    "label": "Controller smoothing (ms)",
-    "min": "/driver_n3ldp/controllerSmoothing/min",
-    "max": "/driver_n3ldp/controllerSmoothing/max",
-    "detent": "/driver_n3ldp/controllerSmoothing/snap",
-    "step": 5,
-    "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/controllerSensitivityPercent",
-    "type": "float",
-    "control": "slider",
-    "label": "Controller sensitivity (%, higher is more direct)",
-    "min": "/driver_n3ldp/controllerSensitivityPercent/min",
-    "max": "/driver_n3ldp/controllerSensitivityPercent/max",
-    "detent": "/driver_n3ldp/controllerSensitivityPercent/snap",
-    "step": 5,
-    "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/controllerLead",
-    "type": "float",
-    "control": "slider",
-    "label": "Fast movement lead (ms)",
-    "min": "/driver_n3ldp/controllerLead/min",
-    "max": "/driver_n3ldp/controllerLead/max",
-    "detent": "/driver_n3ldp/controllerLead/snap",
-    "step": 1,
-    "decimals": 0
-   },
-   {
-    "name": "/settings/driver_n3ldp/ignoreStuckThumb",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Ignore a stuck thumb rest",
-    "text": "Stops a thumb staying down in games."
-   },
-   {
-    "name": "/settings/driver_n3ldp/bodyHips",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Body tracker: hips"
-   },
-   {
-    "name": "/settings/driver_n3ldp/bodyFeet",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Body trackers: feet"
-   },
-   {
-    "name": "/settings/driver_n3ldp/bodyKnees",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Body trackers: knees"
-   },
-   {
-    "name": "/settings/driver_n3ldp/bodyChest",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Body tracker: chest"
-   },
-   {
-    "name": "/settings/driver_n3ldp/bodyElbows",
-    "type": "bool",
-    "control": "toggle",
-    "label": "Body trackers: elbows"
    },
    {
     "name": "/settings/driver_n3ldp/sharpnessPercent",
@@ -216,6 +76,28 @@
     "windows_only": true
    },
    {
+    "name": "/settings/driver_n3ldp/fringeRed",
+    "type": "float",
+    "control": "slider",
+    "label": "Colour fringes: red (0 is the lens profile)",
+    "min": "/driver_n3ldp/fringeRed/min",
+    "max": "/driver_n3ldp/fringeRed/max",
+    "detent": "/driver_n3ldp/fringeRed/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/fringeBlue",
+    "type": "float",
+    "control": "slider",
+    "label": "Colour fringes: blue (0 is the lens profile)",
+    "min": "/driver_n3ldp/fringeBlue/min",
+    "max": "/driver_n3ldp/fringeBlue/max",
+    "detent": "/driver_n3ldp/fringeBlue/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
     "name": "/settings/driver_n3ldp/hiddenArea",
     "type": "float",
     "control": "slider",
@@ -263,6 +145,146 @@
     "control": "label",
     "label": "This raises SteamVR's starting resolution",
     "advanced_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/vibrationPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Vibration (%)",
+    "min": "/driver_n3ldp/vibrationPercent/min",
+    "max": "/driver_n3ldp/vibrationPercent/max",
+    "detent": "/driver_n3ldp/vibrationPercent/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/vibrationLength",
+    "type": "float",
+    "control": "slider",
+    "label": "Vibration length (ms, shorter is steadier, 100 is no limit)",
+    "min": "/driver_n3ldp/vibrationLength/min",
+    "max": "/driver_n3ldp/vibrationLength/max",
+    "detent": "/driver_n3ldp/vibrationLength/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/controllerSmoothing",
+    "type": "float",
+    "control": "slider",
+    "label": "Controller smoothing (ms)",
+    "min": "/driver_n3ldp/controllerSmoothing/min",
+    "max": "/driver_n3ldp/controllerSmoothing/max",
+    "detent": "/driver_n3ldp/controllerSmoothing/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/controllerSensitivityPercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Controller sensitivity (%, higher is more direct)",
+    "min": "/driver_n3ldp/controllerSensitivityPercent/min",
+    "max": "/driver_n3ldp/controllerSensitivityPercent/max",
+    "detent": "/driver_n3ldp/controllerSensitivityPercent/snap",
+    "step": 5,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/controllerLead",
+    "type": "float",
+    "control": "slider",
+    "label": "Fast movement lead (ms)",
+    "min": "/driver_n3ldp/controllerLead/min",
+    "max": "/driver_n3ldp/controllerLead/max",
+    "detent": "/driver_n3ldp/controllerLead/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/stickDeadzonePercent",
+    "type": "float",
+    "control": "slider",
+    "label": "Stick dead zone (%)",
+    "min": "/driver_n3ldp/stickDeadzonePercent/min",
+    "max": "/driver_n3ldp/stickDeadzonePercent/max",
+    "detent": "/driver_n3ldp/stickDeadzonePercent/snap",
+    "step": 1,
+    "decimals": 0
+   },
+   {
+    "name": "/settings/driver_n3ldp/ignoreStuckThumb",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Ignore a stuck thumb rest",
+    "text": "Stops a thumb staying down in games."
+   },
+   {
+    "name": "/settings/driver_n3ldp/handTracking",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Hand tracking (experimental)",
+    "text": "Put the controllers down. Needs the headset app."
+   },
+   {
+    "name": "/settings/driver_n3ldp/handsAsControllers",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Hands act as controllers",
+    "text": "Only for games that ignore real hands."
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyHips",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body tracker: hips"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyFeet",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body trackers: feet"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyKnees",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body trackers: knees"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyChest",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body tracker: chest"
+   },
+   {
+    "name": "/settings/driver_n3ldp/bodyElbows",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Body trackers: elbows"
+   },
+   {
+    "name": "/settings/driver_n3ldp/picoControllers",
+    "type": "bool",
+    "control": "toggle",
+    "label": "PICO controllers",
+    "text": "Off to use other controllers. Restart SteamVR the first time."
+   },
+   {
+    "name": "/settings/driver_n3ldp/headsetSound",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Headset sound and microphone",
+    "text": "Devices you choose under Audio go first.",
+    "windows_only": true
+   },
+   {
+    "name": "/settings/driver_n3ldp/desktopAtStart",
+    "type": "bool",
+    "control": "toggle",
+    "label": "Show my desktop when SteamVR starts",
+    "text": "Opens SteamVR's menu with desktop 1.",
+    "windows_only": true
    }
   ]
  }

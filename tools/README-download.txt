@@ -51,11 +51,13 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 19
-  - The picture is much calmer while your head is still. You notice it most on menus and floating windows.
-  - Picture timing now starts at 11.5 ms at 90 Hz and 14 ms at 72 Hz. If you update, your own value is kept:
-    at 90 Hz, try 11.5 ms on the "Advanced" page.
-  - The mirror window with "Steady" no longer trembles in SteamVR's empty space.
+NEW IN BETA 20
+  - Colour fringes: two sliders for red or blue edges around bright things. You see the change at once.
+    "Neo 3 Link" > Picture, or SteamVR > Settings > Neo 3 Link.
+  - Hidden area is now on at 115, so games have less to draw. If you update, your own value is kept:
+    if it was off, open Picture > Hidden area inside a game and set it to 115.
+  - The list in SteamVR > Settings > Neo 3 Link is in a better order.
+  - The mirror window no longer shows black corners when the hidden area is on (except in "Whole").
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 

@@ -26,11 +26,11 @@ inline Q fromAxes(V r, V u, V b) { // columns: right, up, back
   int i = m[1][1] > m[0][0] ? 1 : 0; if (m[2][2] > m[i][i]) i = 2; int j = (i + 1) % 3, k = (i + 2) % 3; double s = std::sqrt(1 + m[i][i] - m[j][j] - m[k][k]) * 2, v[3]; v[i] = s / 4; v[j] = (m[j][i] + m[i][j]) / s; v[k] = (m[k][i] + m[i][k]) / s; return norm({(m[k][j] - m[j][k]) / s, v[0], v[1], v[2]});
 }
 inline Q fromMatrix(const float *m) { return fromAxes({m[0], m[4], m[8]}, {m[1], m[5], m[9]}, {m[2], m[6], m[10]}); } // SteamVR's 3x4
-struct Tangents { double l = -1.0724, r = 1.0724, t = -1.0724, b = 1.0724; }; // of the game's picture; t is up and negative, as SteamVR gives them
+struct Tangents { double l = -1.0724, r = 1.0724, t = -1.0724, b = 1.0724, round = 1e9; }; // of the game's picture; t is up and negative, as SteamVR gives them. round: with a hidden area games draw nothing outside this circle
 struct View { double x = 1, y = 1; }; // tangents of half the shown picture
 
 inline bool inside(const Tangents &g, View v, Q rel) { // does the shown picture, turned by rel against the head, stay within what the game drew?
-  for (int i = 0; i < 8; i++) { static const double sx[] = {-1, 1, -1, 1, 0, 0, -1, 1}, sy[] = {-1, -1, 1, 1, -1, 1, 0, 0}; V d = rot(rel, {sx[i] * v.x, sy[i] * v.y, -1}); if (d.z > -.05) return false; double X = d.x / -d.z, Y = -d.y / -d.z; if (X < g.l * .997 || X > g.r * .997 || Y < g.t * .997 || Y > g.b * .997) return false; }
+  for (int i = 0; i < 8; i++) { static const double sx[] = {-1, 1, -1, 1, 0, 0, -1, 1}, sy[] = {-1, -1, 1, 1, -1, 1, 0, 0}; V d = rot(rel, {sx[i] * v.x, sy[i] * v.y, -1}); if (d.z > -.05) return false; double X = d.x / -d.z, Y = -d.y / -d.z; if (X < g.l * .997 || X > g.r * .997 || Y < g.t * .997 || Y > g.b * .997 || std::hypot(X, Y) > g.round * .997) return false; }
   return true;
 }
 inline double room(const Tangents &g, View v) { return std::max(0., std::min(std::atan(std::min(-g.l, g.r)) - std::atan(v.x), std::atan(std::min(-g.t, g.b)) - std::atan(v.y))); } // how far the camera may turn away from the head
@@ -45,7 +45,10 @@ inline Q keep(const Tangents &g, View v, Q head, Q cam, bool *hit = 0, double fl
   return reach(g, v, head, flat > 0 ? reach(g, v, head, head, level(head, flat)) : head, cam, hit);
 }
 constexpr double kSpare = 3 * kDeg; // what a straight horizon leaves the camera to be steady with, at the worst tilt
-inline double least(const Tangents &g) { return std::min({-g.l, g.r, -g.t, g.b}); }
+inline View fit(const Tangents &g, View v) { // a view whose corners stay inside the circle, with 2 degrees to spare for the camera. Changes nothing without a hidden area
+  const double most = std::tan(std::atan(g.round * .997) - 2 * kDeg) / std::hypot(v.x, v.y), k = std::min(1., most); return {v.x * k, v.y * k};
+}
+inline double least(const Tangents &g) { return std::min({-g.l, g.r, -g.t, g.b, g.round}); }
 inline View hold(double edge, View v) { // the view that stays within the game's picture however far the head tilts: its corners have to fit, not only its sides
   const double most = std::tan(std::atan(edge * .997) - kSpare) / std::hypot(v.x, v.y), k = std::min(1., most); return {v.x * k, v.y * k};
 }

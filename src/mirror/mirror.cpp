@@ -43,8 +43,13 @@ static std::wstring folder() { wchar_t e[MAX_PATH]; std::wstring s; if (GetEnvir
 static std::wstring fileName(const wchar_t *ext) { SYSTEMTIME t; GetLocalTime(&t); wchar_t b[80]; swprintf(b, 80, L"\\Neo 3 Link %04d-%02d-%02d %02d-%02d-%02d%s", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, ext); return folder() + b; }
 static double aspect(int shape) { return shape == Wide ? 16. / 9 : shape == Tall ? 9. / 16 : 1; }
 static std::atomic<double> g_edge{1.0724}; // tangent of the nearest edge of the game's picture
-static View viewOf(int shape, int degrees, const Tangents &g) { if (shape == Whole) return {(g.r - g.l) / 2, (g.b - g.t) / 2}; double k = std::tan(degrees / 2. * kDeg); return {shape == Tall ? k * 9 / 16 : k, shape == Wide ? k * 9 / 16 : k}; }
-static int shownView() { if (!g_level || g_shape == Whole) return g_view; const View v = hold(g_edge, viewOf(g_shape, g_view, Tangents{})); return (int)std::lround(2 * std::atan(std::max(v.x, v.y)) / kDeg); } // with a straight horizon it is narrower
+static std::atomic<double> g_round{1e9}; // tangent where the driver's hidden area begins
+static void readRound(double t) { // from its settings, once a second
+  static double next = 0; if (t < next) return; next = t + 1; std::ifstream f(g_home + L"n3ldp.ini"); std::string l; double v = 0; while (std::getline(f, l)) if (l.rfind("hiddenAreaSize", 0) == 0) if (auto e = l.find('='); e != l.npos) v = atof(l.c_str() + e + 1);
+  g_round = v > 0 && v < 141 ? std::max(v, 80.) / 100 * 1.0724 : 1e9;
+}
+static View viewOf(int shape, int degrees, const Tangents &g) { if (shape == Whole) return {(g.r - g.l) / 2, (g.b - g.t) / 2}; double k = std::tan(degrees / 2. * kDeg); return fit(g, {shape == Tall ? k * 9 / 16 : k, shape == Wide ? k * 9 / 16 : k}); }
+static int shownView() { if (g_shape == Whole) return g_view; Tangents g; g.round = g_round; const View f = viewOf(g_shape, g_view, g), v = g_level ? hold(g_edge, f) : f; return (int)std::lround(2 * std::atan(std::max(v.x, v.y)) / kDeg); } // with a straight horizon or a hidden area it is narrower
 static void sizeOf(int shape, UINT &w, UINT &h) { w = shape == Wide ? 1920 : shape == Tall ? 1080 : 1440; h = shape == Wide ? 1080 : shape == Tall ? 1920 : 1440; }
 
 #pragma pack(push, 4)
@@ -117,10 +122,11 @@ struct Engine {
     int want = g_eye; if (mirror && want == eye) return true; if (mirror) ((void (*)(void *))comp[34])(mirror), mirror = 0; forget(); eye = want;
     if (((int (*)(int, void *, void **))comp[33])(eye, d, (void **)&mirror) || !mirror) { mirror = 0; return false; }
     D3D11_SHADER_RESOURCE_VIEW_DESC q; mirror->GetDesc(&q); linear = q.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || q.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || q.Format == DXGI_FORMAT_R16G16B16A16_FLOAT; ID3D11Resource *r; mirror->GetResource(&r); ID3D11Texture2D *t = 0; r->QueryInterface(&t); D3D11_TEXTURE2D_DESC k; t->GetDesc(&k); native = std::min(k.Width, k.Height); t->Release(); r->Release();
-    float a[4] = {-1.0724f, 1.0724f, -1.0724f, 1.0724f}; ((void (*)(int, float *, float *, float *, float *))sys[2])(eye, a, a + 1, a + 2, a + 3); tan_ = {a[0], a[1], a[2], a[3]}; g_edge = steady::least(tan_); return true;
+    float a[4] = {-1.0724f, 1.0724f, -1.0724f, 1.0724f}; ((void (*)(int, float *, float *, float *, float *))sys[2])(eye, a, a + 1, a + 2, a + 3); tan_ = {a[0], a[1], a[2], a[3], g_round}; return true;
   }
   View view_; double narrow = 0, viewAt = 0; // narrow: 0 to 1, a straight horizon needs a little more picture around the shown one and takes it gently
   void look_(double t) {
+    readRound(t); tan_.round = g_round; g_edge = steady::least(tan_);
     const View v = viewOf(g_shape, g_view, tan_); if (g_shape == Whole) { view_ = v; narrow = g_level; viewAt = t; return; } narrow = viewAt == 0 ? (double)(int)g_level : std::clamp(narrow + (g_level ? 1 : -1) * std::min(t - viewAt, .1) / .5, 0., 1.); viewAt = t;
     const View h = hold(steady::least(tan_), v); const double k = narrow * narrow * (3 - 2 * narrow); view_ = {v.x + (h.x - v.x) * k, v.y + (h.y - v.y) * k};
   }

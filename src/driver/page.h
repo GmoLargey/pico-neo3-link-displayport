@@ -27,7 +27,8 @@ const PageRow kPage[] = {
   {"handTracking", "handTracking", true, 0}, {"handsAsControllers", "handsAsControllers", true, 0}, {"controllerSmoothing", "controllerSmoothMs", false, 60, 1, 0, 200, 0}, {"controllerSensitivityPercent", "controllerSensitivity", false, 1, 100, 25, 300, 0}, {"controllerLead", "controllerExtraMs", false, 0, 1, 0, 40, 0},
   {"sharpnessPercent", "sharpness", false, 0, 100, 0, 100, 0}, {"brightnessPercent", "brightness", false, 1, 100, 50, 150, 0},
   {"contrastPercent", "contrast", false, 1, 100, 50, 150, 0}, {"saturationPercent", "saturation", false, 1, 100, 0, 200, 0}, {"vibrancePercent", "vibrance", false, 0, 100, -100, 100, 0},
-  {"hiddenArea", "hiddenAreaSize", false, 0, 1, 80, 141, 0, true},
+  {"fringeRed", "fringeRed", false, 0, 1, -40, 40, 0}, {"fringeBlue", "fringeBlue", false, 0, 1, -40, 40, 0},
+  {"hiddenArea", "hiddenAreaSize", false, 115, 1, 80, 141, 0, true},
 #ifndef _WIN32 // on Windows it is in the PC window. tools/release_linux.sh adds it to the page
   {"pictureTimingMs", "vsyncToPhotonsMs", false, 11.5, 1, 5, 30, 1},
 #endif

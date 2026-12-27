@@ -170,7 +170,7 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR line, int) {
     if (v >= 0 && v != shown) {
       shown = v; SendMessageW(g_bar, TBM_SETPOS, TRUE, v > 0 ? std::lround(v * 2) : kMax); g_pic.mask(v); InvalidateRect(h, &g_at, FALSE);
       double R = v / 100, cut = R <= 0 ? 0 : 1 - (R <= 1 ? 3.14159265 * R * R / 4 : std::sqrt(R * R - 1) + R * R * (3.14159265 / 4 - std::acos(1 / R))); // share of a square outside the circle
-      wchar_t t[100]; if (v > 0) swprintf(t, 100, L"%.0f%% fewer pixels to draw\nSize %.0f", cut * 100, v); else swprintf(t, 100, L"Off\nEverything is drawn"); say(t);
+      wchar_t t[100]; if (v > 0) swprintf(t, 100, std::lround(v * 2) == 230 ? L"%.0f%% fewer pixels to draw\nSize %.0f, the default" : L"%.0f%% fewer pixels to draw\nSize %.0f", cut * 100, v); else swprintf(t, 100, L"Off\nEverything is drawn"); say(t);
       showRing(ov, o, v, k);
     }
     if (g_done && g_set < 0) DestroyWindow(h); // the size is with the driver, or written on the way out
