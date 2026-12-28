@@ -1,15 +1,16 @@
 package io.github.gmolargey.n3ldp;
 import android.app.*; import android.content.Intent; import android.net.wifi.WifiManager; import android.os.*;
-// Reads touch sensors and body tracking and sends them to the PC. A foreground service, as music players use, so it goes on in DisplayPort mode.
+// Reads touch sensors and Motion Trackers and sends them to the PC. A foreground service, as music players use, so it goes on in DisplayPort mode.
 public class Link extends Service {
   static { System.loadLibrary("n3ldp"); }
-  static native void run(); static native void end(); static native void body(boolean on); static native String problem(); static native int[] state(); static native boolean dp(); static native void window(boolean open);
+  static native void run(); static native void end(); static native void trackers(int what); static native int version(int want); static native String problem(); static native int[] state(); static native boolean dp(); static native void window(boolean open);
+  static final int OFF = 0, BODY = 1, OBJECTS = 2; // what the Motion Trackers are for
   static volatile boolean running, open;
   final Handler h = new Handler(Looper.getMainLooper()); boolean held;
   PowerManager.WakeLock cpu; WifiManager.WifiLock wifi; WifiManager.MulticastLock multi; Thread t;
   @Override public IBinder onBind(Intent i) { return null; }
   @Override public int onStartCommand(Intent i, int f, int id) {
-    body(getSharedPreferences("n", 0).getBoolean("body", true));
+    trackers(Main.what(this));
     if (t != null) return START_STICKY;
     getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("n", "Running", NotificationManager.IMPORTANCE_LOW));
     PendingIntent p = PendingIntent.getActivity(this, 0, new Intent(this, Main.class), 0);

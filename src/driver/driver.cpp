@@ -312,22 +312,24 @@ struct HandDevice : vr::ITrackedDeviceServerDriver {
   }
 };
 
-// ---------------------------------------------------------------- body trackers
+// ---------------------------------------------------------------- trackers: body parts and objects
 struct Tracker : vr::ITrackedDeviceServerDriver {
-  int n; std::atomic<uint32_t> id{~0u}; std::mutex lock; vr::DriverPose_t last = blankPose(false); BodyPoint point; bool shown = false, held = false;
-  explicit Tracker(int i) : n(i) {}
-  std::string serial() const { return std::string("PICO-N3L-BODY-") + kParts[n].name; }
+  const std::string name, type, model, profile; std::atomic<uint32_t> id{~0u}; std::atomic<uint64_t> props{0}; std::mutex lock; vr::DriverPose_t last = blankPose(false); BodyPoint point; bool shown = false, held = false;
+  explicit Tracker(const Part &p) : name(std::string("BODY-") + p.name), type(std::string("vive_tracker_") + p.type), model(std::string("PICO body tracking, ") + p.role), profile("tracker/" + type) {} // the types games already know how to use
+  explicit Tracker(uint32_t object) : name("OBJECT-" + hex(object)), type("vive_tracker"), model("PICO Motion Tracker"), profile(type) {}
+  static std::string hex(uint32_t v) { char s[8]; snprintf(s, sizeof s, "%04X", (v ^ v >> 16) & 0xFFFF); return s; }
+  std::string serial() const { return "PICO-N3L-" + name; }
   int32_t Activate(uint32_t i) override {
-    uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const std::string t = std::string("vive_tracker_") + kParts[n].type; // the type games already know how to use
-    setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, std::string("PICO body tracking, ") + kParts[n].role); setS(k, vr::Prop_SerialNumber, serial());
-    setS(k, vr::Prop_RegisteredDeviceType, "n3ldp/" + serial()); setS(k, vr::Prop_ControllerType, t); setS(k, vr::Prop_InputProfilePath, "{htc}/input/tracker/" + t + "_profile.json");
+    uint64_t k = g_props->TrackedDeviceToPropertyContainer(i); const bool object = type == "vive_tracker";
+    setS(k, vr::Prop_TrackingSystemName, "pico"); setS(k, vr::Prop_ManufacturerName, "Pico"); setS(k, vr::Prop_ModelNumber, model); setS(k, vr::Prop_SerialNumber, serial());
+    setS(k, vr::Prop_RegisteredDeviceType, "n3ldp/" + serial()); setS(k, vr::Prop_ControllerType, type); setS(k, vr::Prop_InputProfilePath, "{htc}/input/" + profile + "_profile.json");
     setS(k, vr::Prop_RenderModelName, "{htc}vr_tracker_vive_1_0"); setI(k, vr::Prop_ControllerRoleHint, vr::TrackedControllerRole_OptOut);
-    setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, false);
+    setB(k, vr::Prop_WillDriftInYaw, false); setB(k, vr::Prop_DeviceIsWireless, true); setB(k, vr::Prop_DeviceProvidesBatteryStatus, object);
     const char *st[] = {"off", "searching", "searching_alert", "ready", "ready_alert", "error", "standby", "ready_low"};
     for (int m = 0; m < 8; m++) setS(k, (vr::Prop)(vr::Prop_NamedIconPathDeviceOff + m), std::string("{htc}/icons/tracker_status_") + st[m] + ".png");
-    id = i; return 0;
+    props = k; id = i; return 0;
   }
-  void Deactivate() override { id = ~0u; }
+  void Deactivate() override { id = ~0u; props = 0; }
   void EnterStandby() override {}
   void *GetComponent(const char *) override { return nullptr; }
   void DebugRequest(const char *, char *p, uint32_t m) override { if (m) p[0] = 0; }
@@ -341,14 +343,16 @@ struct Tracker : vr::ITrackedDeviceServerDriver {
 // ---------------------------------------------------------------- link thread
 class Session {
 public:
-  Hmd hmd; Controller ctrl[2]{Controller(0), Controller(1)}; HandDevice bare[2]{HandDevice(0), HandDevice(1)}; std::atomic<bool> bareSeen[2]{}; std::unique_ptr<Tracker> body[kPartCount]; std::atomic<bool> bodySeen{false};
+  Hmd hmd; Controller ctrl[2]{Controller(0), Controller(1)}; HandDevice bare[2]{HandDevice(0), HandDevice(1)}; std::atomic<bool> bareSeen[2]{}; std::unique_ptr<Tracker> body[kPartCount];
+  struct Object { uint32_t id = 0; std::unique_ptr<Tracker> t; double at = -9; std::atomic<int> battery{-1}; } object[6]; std::atomic<int> objects{0}; // Motion Trackers on objects, each with its own number for as long as SteamVR runs
+  std::atomic<bool> bodySeen{false};
   std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, fringeDirty{false}, boundaryDirty{false}, gotAxis{false}, gotIpd{false}, saveLatency{false}; std::atomic<int> battery[2]{-1, -1};
   std::vector<std::pair<float, float>> boundary; std::mutex boundaryLock;
   bool start() {
     Settings s = cfg(); if (s.udpPort) tx_.reset(new UdpTransport(s.udpPort)); else tx_.reset(new HidTransport);
     if (s.ipd > 0) hmd.optics.ipd = (float)s.ipd;
-    for (int i = 0; i < kPartCount; i++) body[i].reset(new Tracker(i));
-    wifi_.wantHands = s.hands && s.pads; wifi_.hands = [this](const n3w_hands &d, double now) { fromHands(d, now); };
+    for (int i = 0; i < kPartCount; i++) body[i].reset(new Tracker(kParts[i]));
+    wifi_.wantHands = s.hands && s.pads; wifi_.hands = [this](const n3w_hands &d, double now) { fromHands(d, now); }; wifi_.objects = [this](const n3w_objects &d, double now) { fromObjects(d, now); };
     if (s.wifi && !wifi_.start(s.address, [this](const n3w_data &d, bool any, double now) { fromApp(d, any, now); }, [](int found, const char *a) { logf(found ? "headset app found at %s" : "headset app at %s stopped answering", a); })) logf("no network for the headset app");
     run_ = true; reader_ = std::thread([this] { urgentThread(); readLoop(); }); writer_ = std::thread([this] { writeLoop(); }); return true;
   }
@@ -407,7 +411,28 @@ private:
   struct HeadAt { double t = -9; Pose s; } heads_[64]; int headNo_ = 0; std::mutex headLock_; // the last heads from the cable
   std::atomic<int> appKeys_{0}; int helperKeys_ = 0; // the headset's own buttons
   uint8_t touchFromApp(int h, double now) const { return now - appAt_ < 0.3 ? (uint8_t)appTouch_[h].load() : 0; }
+  // Wi-Fi pauses for 0.1 s now and then: stay there, SteamVR would let a moving foot fly on
+  static void hold(Tracker &b) { b.held = true; Pose h = b.point.s; h.p = h.p + h.v * 0.05; h.v = h.w = {}; b.submit(makePose(h, 0, 1, 10, 30)); }
+  uint16_t objectSeq_ = 0; double objectsAt_ = -9;
+  void fromObjects(const n3w_objects &d, double now) { // Motion Trackers on objects, also from the network thread
+    if (now - objectsAt_ < 0.5 && (int16_t)(d.seq - objectSeq_) <= 0) return; // overtaken on the way
+    objectSeq_ = d.seq; objectsAt_ = now; if (!room_.ready) return;
+    const double t = appClock_.add(2, d.t_us * 1e-6, now);
+    for (const n3w_object &x : d.o) {
+      if (!x.id || !x.seen) continue;
+      int n = objects, k = 0; while (k < n && object[k].id != x.id) k++;
+      if (k == n) { if (n == (int)std::size(object)) continue; object[k].id = x.id; object[k].t.reset(new Tracker(x.id)); objects = n + 1; logf("object tracker %s arrives", object[k].t->name.c_str()); }
+      Object &o = object[k]; Tracker &b = *o.t; o.at = now; o.battery = x.battery;
+      Pose p; p.p = {x.pose.p[0], x.pose.p[1], x.pose.p[2]}; p.q = normalized({x.pose.q[0], x.pose.q[1], x.pose.q[2], x.pose.q[3]}); p = room_.apply(p);
+      vr::DriverPose_t v = makePose(b.point.push(t, p.p, p.q /* PICO's axes are those of SteamVR's tracker model: face -z, lower edge +y */), t - now, 1, 10, 30); if (x.seen == 2) v.result = vr::TrackingResult_Running_OutOfRange; // the cameras do not see it: SteamVR shows it greyed at its last place
+      b.submit(v); b.shown = true; b.held = false;
+    }
+  }
+  void restObjects(double now) {
+    for (int k = 0, n = objects; k < n; k++) { Object &o = object[k]; Tracker &b = *o.t; if (!b.shown) continue; if (now - o.at > 0.5) { b.shown = false; b.submit(blankPose(false)); logf("object tracker %s is gone", b.name.c_str()); } else if (now - o.at > 0.045 && !b.held) hold(b); }
+  }
   void fromApp(const n3w_data &d, bool any, double now) { // from the network thread
+    restObjects(now);
     if (any) {
       double t = appClock_.add(0, d.t_us * 1e-6, now); for (int h = 0; h < 2; h++) appTouch_[h] = d.flags & (h ? N3W_F_RIGHT : N3W_F_LEFT) ? d.keys[h].touch & 31 : 0;
       appKeys_ = (d.flags & N3W_F_SYSTEM ? 1 : 0) | (d.flags & N3W_F_SELECT ? 2 : 0);
@@ -429,9 +454,7 @@ private:
       }
       if (now - appLog_ > 60) { if (appLog_) logf("headset app: %d packets in a minute, %d lost, longest wait %.0f ms", appPackets_, appLost_, appGap_ * 1000); appLog_ = now; appPackets_ = appLost_ = 0; appGap_ = 0; }
     }
-    if (!any && bodyAt_ > 0 && now - bodyAt_ > 0.045) for (auto &b : body) if (b->shown && !b->held) { // Wi-Fi pauses for 0.1 s now and then: stay there, SteamVR would let a moving foot fly on
-      b->held = true; Pose h = b->point.s; h.p = h.p + h.v * 0.05; h.v = h.w = {}; b->submit(makePose(h, 0, 1, 10, 30));
-    }
+    if (!any && bodyAt_ > 0 && now - bodyAt_ > 0.045) for (auto &b : body) if (b->shown && !b->held) hold(*b);
     if (bodyAt_ > 0 && now - bodyAt_ > 0.5) { bodyAt_ = -9; logf("no body tracking for half a second"); for (auto &b : body) if (b->shown) b->shown = false, b->submit(blankPose(false)); }
   }
   // ---- bare hands, from the app. Read in the network thread, handed to SteamVR by the link thread like the controllers.
@@ -623,7 +646,8 @@ struct PicturePlugin : vr::IVRCompositorPluginProvider { // runs inside vrcompos
 
 // ---------------------------------------------------------------- provider
 class Provider : public vr::IServerTrackedDeviceProvider {
-  std::unique_ptr<Session> s_; std::filesystem::path ini_; std::filesystem::file_time_type iniTime_{}; bool iniRead_ = false; double nextCheck_ = 0; bool added_[2]{}, addedBare_[2]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0;
+  std::unique_ptr<Session> s_; std::filesystem::path ini_; std::filesystem::file_time_type iniTime_{}; bool iniRead_ = false; double nextCheck_ = 0; bool added_[2]{}, addedBare_[2]{}, addedObject_[6]{}, addedBody_[kPartCount]{}; int battery_[2]{-1, -1}; double mask_ = 0, maskAt_ = 0;
+  int objectBattery_[6]{-1, -1, -1, -1, -1, -1};
 
   bool loadIni() { // true if it changed
     std::error_code e; auto at = std::filesystem::last_write_time(ini_, e); if (iniRead_ && at == iniTime_) return false;
@@ -859,6 +883,10 @@ public:
       addedBody_[i] = true; const std::string serial = s_->body[i]->serial(), key = "/devices/n3ldp/" + serial; char r[64] = ""; int32_t e = 0;
       if (g_settings) { g_settings->GetString("trackers", key.c_str(), r, sizeof r, &e); if (!r[0]) g_settings->SetString("trackers", key.c_str(), (std::string("TrackerRole_") + kParts[i].role).c_str(), &e); } // "Manage trackers" in SteamVR; a role chosen there is kept
       if (!g_host->TrackedDeviceAdded(serial.c_str(), vr::TrackedDeviceClass_GenericTracker, s_->body[i].get())) logf("SteamVR refused the tracker %s", kParts[i].name);
+    }
+    for (int i = 0, n = s_->objects; i < n; i++) {
+      auto &o = s_->object[i]; if (!addedObject_[i]) { addedObject_[i] = true; if (!g_host->TrackedDeviceAdded(o.t->serial().c_str(), vr::TrackedDeviceClass_GenericTracker, o.t.get())) logf("SteamVR refused the tracker %s", o.t->name.c_str()); }
+      if (int b = o.battery; o.t->props && b != objectBattery_[i]) { objectBattery_[i] = b; setF(o.t->props, vr::Prop_DeviceBatteryPercentage, b / 100.f); }
     }
     double now = nowSeconds();
     if (now > nextCheck_) { nextCheck_ = now + 1; if (s_->saveLatency.exchange(false)) save("vsyncToPhotonsMs", cfg().vsyncToPhotons * 1000); s_->hmd.applySound(now); }

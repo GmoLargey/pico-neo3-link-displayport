@@ -2,14 +2,14 @@
 
 # Neo 3 Link Community DisplayPort driver
 
-**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body trackers, experimental hand tracking and your boundary to SteamVR.
+**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 20](../../releases/tag/v1.0.0-beta.20)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 21](../../releases/tag/v1.0.0-beta.21)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
 | **Touch** on sticks, buttons, triggers and thumb rests | missing | works in games |
-| **Body tracking** with PICO Motion Trackers | missing | SteamVR trackers |
+| **PICO Motion Trackers** on your body or on objects | missing | SteamVR trackers |
 | **Quick head movements** | the world shakes along | much steadier |
 | **Controllers and thumbs in games** | out of place | where you hold and touch |
 
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.20), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.21), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -39,7 +39,16 @@ You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** 
 
 To leave DisplayPort mode, press the top button on the right side of the headset.
 
-**Body trackers:** press **Set up trackers** in the app and calibrate before step 3.
+**Motion Trackers:** choose in the app what they're for, before step 3:
+
+| Choice | What SteamVR gets |
+|---|---|
+| **Body** | Full body tracking. Press **Set up** and calibrate first. |
+| **Objects** | One tracker for each Motion Tracker, for example on a racket or a chair. Agree to Object Tracking when PICO's app asks. The headset's cameras have to see the trackers. |
+
+<img src="docs/headset-app.png" width="480" alt="The headset app with Objects chosen">
+
+*Old Motion Tracker DK:* with **Body** you can also choose **Old DK trackers**. This is **untested** and needs PICO's Bluetooth service `com.pvr.btperipheral`, which isn't on the latest firmware (5.13.7). The app tells you whether your headset has it.
 
 **What has to be running?** Only SteamVR and the headset app. The PC window is for installing, settings and restarting SteamVR, and can stay closed. You can also let it start SteamVR for you: a small program, **Neo 3 Link Auto-Start** in Task Manager, then waits for the headset.
 
@@ -51,7 +60,7 @@ That is PICO Link's automatic start in the headset. With the cable plugged in, i
 |---|---|---|
 | Picture, tracking, buttons | ✅ | ✅ |
 | Your boundary and floor | ❌ the last ones, maybe in the wrong place | ✅ |
-| Hand tracking, gestures, body trackers | ❌ | ✅ |
+| Hand tracking, gestures, Motion Trackers | ❌ | ✅ |
 | Touch | only on rooted headsets | ✅ |
 
 **Already in there?** SteamVR can stay open:
@@ -118,6 +127,7 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | Red or blue edges around bright things | **Picture > Colour fringes**. You see the change at once. |
 | Black corners in a game | **Picture** page: open **Hidden area** and move the slider to the right. The far right switches it off. |
 | **Hidden area** changes nothing | Restart the game. The empty SteamVR void never shows it, and some games ignore it. |
+| A tracker on an object stays where it was | The cameras don't see it. Look at it, with its PICO side towards you. |
 | Hands shake while the controllers vibrate | Make **Vibration length** shorter in SteamVR's **Settings > Neo 3 Link**. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
 | Hands sit wrong where you set your own offsets with PICO Link | Set them back in the game, or put `gameGrip = 1` in the settings file. |
