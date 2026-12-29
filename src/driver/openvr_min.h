@@ -48,6 +48,8 @@ enum { VRInitError_None = 0, VRInitError_Init_InterfaceNotFound = 105, VRInitErr
 enum {
   VREvent_LensDistortionChanged = 110,
   VREvent_SceneApplicationChanged = 404,
+  VREvent_DashboardActivated = 502,
+  VREvent_DashboardDeactivated = 503,
   VREvent_Input_HapticVibration = 1700
 };
 

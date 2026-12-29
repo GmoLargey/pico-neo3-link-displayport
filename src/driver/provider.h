@@ -622,6 +622,13 @@ public:
         if (s_->game.exchange(on) != on)
           logf("%s", on ? "a game is running, controllers in the game grip"
                         : "no game, controllers in the grip for the void");
+        const std::string path = on ? programPath(e.data.process.pid) : "";
+        const bool oculus = namesProgram(raw_.str("oculusHoldGames", "Lucky's Tale VR/LT.exe"), path);
+        if (s_->oculusHold.exchange(oculus) != oculus)
+          logf("%s", oculus ? "this game counts hands from the handle, as Oculus' own software does: corrected"
+                            : "hands as SteamVR counts them");
+      } else if (e.eventType == vr::VREvent_DashboardActivated || e.eventType == vr::VREvent_DashboardDeactivated) {
+        s_->menu = e.eventType == vr::VREvent_DashboardActivated; // its laser starts from SteamVR's own point
       }
     }
   }

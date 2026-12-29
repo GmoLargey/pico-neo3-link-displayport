@@ -2,6 +2,8 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <string>
 #ifdef _WIN32
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
@@ -28,6 +30,18 @@ inline std::filesystem::path moduleDir(const void *inside) {
   wchar_t p[MAX_PATH];
   GetModuleFileNameW(m, p, MAX_PATH);
   return std::filesystem::path(p).parent_path();
+}
+
+inline std::string programPath(uint32_t pid) { // empty if Windows does not tell
+  HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!p) return "";
+  wchar_t w[1024];
+  DWORD n = 1024;
+  std::string s;
+  if (QueryFullProcessImageNameW(p, 0, w, &n))
+    for (DWORD i = 0; i < n; i++) s += w[i] < 128 ? (char)w[i] : '?';
+  CloseHandle(p);
+  return s;
 }
 
 inline void urgentThread() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); }
@@ -86,6 +100,13 @@ inline std::filesystem::path moduleDir(const void *inside) {
   Dl_info i{};
   dladdr(inside, &i);
   return std::filesystem::absolute(i.dli_fname ? i.dli_fname : ".").parent_path();
+}
+
+inline std::string programPath(uint32_t pid) { // the start command's first word: under Proton the Windows path
+  std::ifstream f("/proc/" + std::to_string(pid) + "/cmdline", std::ios::binary);
+  std::string s;
+  std::getline(f, s, '\0');
+  return s;
 }
 
 // refused without the right to do so, which is fine

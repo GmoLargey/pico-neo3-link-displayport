@@ -59,10 +59,10 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 22
-  - Hands sit in the right place in OpenXR games that use their Valve Index or HTC Vive controls, such as
-    The 7th Guest VR. Before, they were about 10 cm too far forward and tilted.
-    If you set your own hand offset in such a game, reset it to zero.
+NEW IN BETA 23
+  - Lucky's Tale: the controllers are in the right place. Before, they pointed too high and sat 5 cm off.
+    If another game does the same, add its folder and program name to oculusHoldGames in the settings file
+    (n3ldp.ini in %LOCALAPPDATA%\n3ldp), with a | in between.
   The headset app is the same as in beta 21.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases

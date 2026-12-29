@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 22](../../releases/tag/v1.0.0-beta.22)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 23](../../releases/tag/v1.0.0-beta.23)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.22), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.23), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -130,7 +130,8 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | A tracker on an object stays where it was | The cameras don't see it. Look at it, with its PICO side towards you. |
 | Hands shake while the controllers vibrate | Make **Vibration length** shorter in SteamVR's **Settings > Neo 3 Link**. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
-| Hands sit wrong in one game | Reset hand offsets you set there for PICO Link or an earlier beta. To keep offsets made with PICO Link, put `gameGrip = 1` in the settings file. |
+| Hands sit wrong in one game | Reset hand offsets you set there for PICO Link or an earlier beta. To keep offsets made with PICO Link, put `gameGrip = 1` in `%LOCALAPPDATA%\n3ldp\n3ldp.ini`. |
+| Controllers point too high in one game | Some games skip a correction for Touch controllers in SteamVR. The driver adds it for Lucky's Tale. For another game, add its folder and program name to `oculusHoldGames` in `%LOCALAPPDATA%\n3ldp\n3ldp.ini`, with a `\|` in between, and restart the game. |
 | A game shows no Oculus Touch in its controller bindings | Choose **Index**, for example in The 7th Guest VR. Your hands sit the same. |
 | The world moves a little when you turn your head | **Advanced > Picture timing**. Moves with your head: more. Against it: less. Usual values: 11.5 ms at 90 Hz, 14 ms at 72 Hz. |
 | It feels wrong after changing settings | Press **Reset to defaults**. |

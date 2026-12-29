@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 #include "../common/n3ldp_protocol.h"
@@ -151,6 +152,35 @@ inline void holdLikeTouch(Q &rot, V3 &offset, double m) {
   Q g{std::cos(kTouchTurn / 2), std::sin(kTouchTurn / 2), 0, 0};
   rot = rot * conj(g);
   offset = rotate(g, offset) - V3{kTouchMove.x * m, kTouchMove.y, kTouchMove.z};
+}
+
+// Oculus' own software counts a Touch controller's position from its handle, SteamVR from a point 5 cm in front of it
+// and turned by 40 degrees. Games with Oculus' OpenVR code correct that; numbers as in its OVRManager. Left hand.
+inline const double kOculusTurn = -40 * 3.14159265358979 / 180;
+inline constexpr V3 kOculusMove{0.0075, -0.005, 0.0525};
+
+// for games that forget to: from SteamVR's point to Oculus' one
+inline void holdLikeOculus(Q &rot, V3 &offset, double m) {
+  Q g{std::cos(kOculusTurn / 2), std::sin(kOculusTurn / 2), 0, 0};
+  rot = rot * g;
+  offset = rotate(conj(g), offset + V3{kOculusMove.x * m, kOculusMove.y, kOculusMove.z});
+}
+
+// Does one of the names in `list` (split by |) end this path? "Folder/game.exe", upper and lower case alike
+inline bool namesProgram(const std::string &list, const std::string &path) {
+  auto plain = [](std::string s) {
+    for (char &c : s) c = c == '\\' ? '/' : c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+    return s;
+  };
+  const std::string p = "/" + plain(path);
+  std::stringstream all(plain(list));
+  for (std::string n; std::getline(all, n, '|');) {
+    const size_t a = n.find_first_not_of(" /"), b = n.find_last_not_of(' ');
+    if (a == std::string::npos) continue;
+    n = "/" + n.substr(a, b - a + 1);
+    if (p.size() >= n.size() && !p.compare(p.size() - n.size(), n.size(), n)) return true;
+  }
+  return false;
 }
 
 struct Keys {

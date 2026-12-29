@@ -23,6 +23,7 @@ public:
 
   std::atomic<int> objects{0}; // Motion Trackers on objects, each with its own number for as long as SteamVR runs
   std::atomic<bool> bodySeen{false};
+  std::atomic<bool> oculusHold{false}, menu{false}; // the game counts hands as Oculus does; SteamVR's menu is open
   std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, fringeDirty{false}, boundaryDirty{false},
       gotAxis{false}, gotIpd{false}, saveLatency{false};
   std::atomic<int> battery[2]{-1, -1};
@@ -473,7 +474,10 @@ private:
             : n.o.act && handPads_
                 ? 1 << 5
                 : 0; /* not as a button of the controllers: in PICO's layout only the left one opens the menu */
-        const vr::DriverPose_t p = makePose(n.o.pose, n.t - now, 1, 10, 30);
+        Q rot;
+        V3 off{};
+        if (oculusHold && !menu) holdLikeOculus(rot, off, h ? -1 : 1); // hands pass for Touch controllers too
+        const vr::DriverPose_t p = makePose(attach(n.o.pose, rot, off), n.t - now, 1, 10, 30);
         if (handPads_) {
           ctrlAt_[h] = 0;
           ctrl[h].submit(p);
@@ -675,6 +679,7 @@ private:
             Q{std::cos(e.x), std::sin(e.x), 0, 0};
     V3 off{o.x * m, o.y, o.z};
     if (!(s.gameGrip && game)) holdLikeTouch(rot, off, m); // PICO's own placement is for its own zero point
+    if (oculusHold && !menu) holdLikeOculus(rot, off, m);
     vr::DriverPose_t p = makePose(attach(q, rot, off), t - s.poseLatency - now, s.ctrlPrediction, 25, 60);
     // PICO's headset service sends the pose of 20 ms later and its driver calls that the present one
     p.poseTimeOffset += ahead - extra;
