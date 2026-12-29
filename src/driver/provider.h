@@ -648,6 +648,8 @@ public:
         if (s_->oculusHold.exchange(oculus) != oculus)
           logf("%s", oculus ? "this game counts hands from the handle, as Oculus' own software does: corrected"
                             : "hands as SteamVR counts them");
+        const bool byA = namesProgram(raw_.str("recentreByAGames", "Win64/AirCar-Win64-Shipping.exe"), path);
+        if (s_->recentreByA.exchange(byA) != byA && byA) logf("this game cannot recentre by itself: hold A for it");
       } else if (e.eventType == vr::VREvent_DashboardActivated || e.eventType == vr::VREvent_DashboardDeactivated) {
         s_->menu = e.eventType == vr::VREvent_DashboardActivated; // its laser starts from SteamVR's own point
       }

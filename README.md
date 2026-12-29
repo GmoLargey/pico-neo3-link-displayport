@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 24](../../releases/tag/v1.0.0-beta.24)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 25](../../releases/tag/v1.0.0-beta.25)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.24), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.25), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -135,6 +135,8 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | A game has no hands, puts your head in the ceiling, or doesn't start | It may only know the HTC Vive. On the **Games** page of the PC window press **Do it for me**: SteamVR then pretends you have one, for that game only. Restart the game to apply, and SteamVR too if nothing changes. **Undo** puts it back. For newer games, **Show me how** has pictures. If it helps, press **Report on GitHub** there, so the next version can do it for everyone. |
 | Sneaky Bears or Foosball VR still has no hands | The driver sets these games up by itself, but a layout you saved earlier comes first. Choose the default again in SteamVR's controller bindings for the game, or press **Do it for me**. |
 | A game draws its hands in the wrong place | Start the game, then press **Fit my hands** on the **Games** page. In the game hold grip: the drawn hand stops. Move your hand into it and let go. Repeat until it feels right, then press **Done**. It counts for this game only, and **Undo** takes it back. |
+| The sticks do nothing in one game | Its own layout for Touch controllers may be faulty. In SteamVR's controller bindings for the game choose the one for **Index**. The driver sets up Aircar by itself. If you chose a layout there before, choose the default again. |
+| The cockpit is not straight in Aircar | Look straight ahead and hold **A** for half a second. Too high or too low? Restart the game, sit the way you'll fly and press **A** on the title screen. |
 | Controllers point too high in one game | Some games skip a correction for Touch controllers in SteamVR. The driver adds it for Lucky's Tale. For another game, add its folder and program name to `oculusHoldGames` in `%LOCALAPPDATA%\n3ldp\n3ldp.ini`, with a `\|` in between, and restart the game. |
 | A game shows no Oculus Touch in its controller bindings | Choose **Index**, for example in The 7th Guest VR. Your hands sit the same. |
 | The world moves a little when you turn your head | **Advanced > Picture timing**. Moves with your head: more. Against it: less. Usual values: 11.5 ms at 90 Hz, 14 ms at 72 Hz. |

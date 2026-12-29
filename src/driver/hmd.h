@@ -117,7 +117,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
 
   // bit 0 PICO, 1 select, 2 recentre, 3 screenshot, 4 microphone, 5 SteamVR's menu, from the link thread only
   void buttons(int now) {
-    static const char *const name[] = {"button: PICO",          "button: select",        "recentre by gesture",
+    static const char *const name[] = {"button: PICO",          "button: select",        "recentre",
                                        "screenshot by gesture", "microphone by gesture", "menu by gesture"};
     if (now == keysNow_ || id == ~0u) return;
     for (int k = 0; k < 6; k++)

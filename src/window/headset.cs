@@ -163,7 +163,7 @@ static class Headset {
 static class Pc {
   // who made this release: put your own name here if you publish a changed version
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey";
-  public const string Version = "1.0.0-beta.24";
+  public const string Version = "1.0.0-beta.25";
   // of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same
   // one again
   public const string AppVersion = "1.0.0-beta.7";

@@ -25,6 +25,7 @@ public:
   std::atomic<bool> bodySeen{false};
   std::atomic<bool> fitting{false}, fitDirty{false}; // "Fit my hands" of the PC window; a new fit is to be saved
   std::atomic<bool> oculusHold{false}, menu{false};  // the game counts hands as Oculus does; SteamVR's menu is open
+  std::atomic<bool> recentreByA{false};              // this game needs the driver's help to recentre
   std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, fringeDirty{false}, boundaryDirty{false},
       gotAxis{false}, gotIpd{false}, saveLatency{false};
   std::atomic<int> battery[2]{-1, -1};
@@ -647,7 +648,7 @@ private:
         ctrl[h].keys({}, 0, now);
       }
     hmd.buttons((helperFresh(now) ? helperKeys_ : 0) | (now - appAt_ < 0.3 ? appKeys_.load() : 0) | handKeys_[0] |
-                handKeys_[1]);
+                handKeys_[1] | (now - recentreAt_ < 0.3 ? recentreKey_ : 0));
   }
 
   void head(Pose q, double t, double now) {
@@ -696,8 +697,19 @@ private:
     return hold;
   }
 
+  RecentreButton recentre_;
+  bool menuButton_[2]{};
+  int recentreKey_ = 0; // for hmd.buttons()
+  double recentreAt_ = -9;
+
   Keys fitKeys(int h, Keys k) { // the game gets none of the buttons meanwhile, only PICO's button goes through
     fitGrip_[h] = k.grip > 0.8f || ((k.buttons & N3L_BTN_GRIP) && k.grip <= 0);
+    menuButton_[h] = k.buttons & N3L_BTN_APP;
+    if (h) {
+      recentreAt_ = nowSeconds();
+      const bool a = (k.buttons & N3L_BTN_AX) && !menu && !fits();
+      recentreKey_ = recentre_.step(recentreByA, a, menuButton_[0] || menuButton_[1], recentreAt_) ? 4 : 0;
+    }
     if (!fits()) return k;
     Keys r;
     r.buttons = k.buttons & N3L_BTN_HOME;

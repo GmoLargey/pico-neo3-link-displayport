@@ -166,6 +166,29 @@ inline void holdLikeOculus(Q &rot, V3 &offset, double m) {
   offset = rotate(conj(g), offset + V3{kOculusMove.x * m, kOculusMove.y, kOculusMove.z});
 }
 
+// Aircar stores a middle of its own when a flight starts and adds it to SteamVR's, and its button for "Reset camera"
+// (A) does nothing in SteamVR. So SteamVR recentres when A starts the flight, which leaves nothing to add, and again
+// whenever A is held. Presses in the game's menu must not: once the menu button has been used, only holding counts.
+struct RecentreButton {
+  double since = 0, until = 0;
+  bool down = false, done = false, menuUsed = false;
+
+  // from the right controller's packets; true as long as SteamVR should see its recentre button pressed
+  bool step(bool on, bool a, bool menu, double now) {
+    if (!on) {
+      *this = {};
+      down = a; // held over from before
+      done = a;
+      return false;
+    }
+    menuUsed |= menu;
+    if (a && !down) since = now, done = false;
+    down = a;
+    if (a && !done && (!menuUsed || now - since > 0.5)) done = true, until = now + 0.15;
+    return now < until;
+  }
+};
+
 // Does one of the names in `list` (split by |) end this path? "Folder/game.exe", upper and lower case alike
 inline bool namesProgram(const std::string &list, const std::string &path) {
   auto plain = [](std::string s) {

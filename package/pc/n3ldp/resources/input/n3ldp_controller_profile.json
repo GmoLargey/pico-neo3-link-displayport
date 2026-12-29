@@ -199,6 +199,10 @@
     {
       "app_key": "steam.app.779730",
       "binding_url": "as_vive_pico_controller.json"
+    },
+    {
+      "app_key": "steam.app.1073390",
+      "binding_url": "aircar_pico_controller.json"
     }
   ]
 }
