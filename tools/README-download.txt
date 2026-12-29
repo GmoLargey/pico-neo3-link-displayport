@@ -59,11 +59,11 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 21
-  - Motion Trackers on objects: each one becomes a tracker in SteamVR. Choose "Objects" in the headset app.
-    You can change between Body and Objects while SteamVR runs.
-  - The headset app can switch to the old DK trackers. Untested, see MOTION TRACKERS above.
-  This needs the new headset app too: update the PC first, then press Update for the headset.
+NEW IN BETA 22
+  - Hands sit in the right place in OpenXR games that use their Valve Index or HTC Vive controls, such as
+    The 7th Guest VR. Before, they were about 10 cm too far forward and tilted.
+    If you set your own hand offset in such a game, reset it to zero.
+  The headset app is the same as in beta 21.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases
 

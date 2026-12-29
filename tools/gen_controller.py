@@ -146,7 +146,7 @@ def spot(c, p, n, flat, m): # where in its field a point takes its colour from: 
     l = .5 + .5 * dot(n, LIGHT); l = .12 + .62 * l * l + .20 * max(0, dot(n, unit((.8, .1, .5)))) ** 3 + .35 * max(0, dot(n, unit((-.15, .75, .65)))) ** 18
     if c == 'body': l *= min(1, max(.45, .55 + .02 * abs(p[2] - 6)) if p[2] < 28 and p[1] < 17 else 1) * min(1, max(.12, .12 + .55 * (way(p) - GAP - .1))) # darker where ring, trigger and head meet, dark in the trigger's opening
     return 0, max(-1, min(1, 2 * l - 1))
-# Games hold things the way a hand holds a Touch controller: they know its handle's place from the tracked point. So the model's zero point is moved until our handle, grip button and trigger lie where Touch has them (src/tests/grip_match.py). driver.cpp turns the pose the other way (kTouchTurn, kTouchMove), so the drawing stays with the real controller.
+# Games hold things the way a hand holds a Touch controller: they know its handle's place from the tracked point. So the model's zero point is moved until our handle, grip button and trigger lie where Touch has them (src/tests/grip_match.py). The driver turns the pose the other way (kTouchTurn, kTouchMove), so the drawing stays with the real controller.
 TURN, MOVE = math.radians(-11), (-6.5, -40., 25.) # right hand, mm
 def lean(v): return (v[0], v[1] * math.cos(TURN) - v[2] * math.sin(TURN), v[1] * math.sin(TURN) + v[2] * math.cos(TURN))
 def place(p): return add(lean(p), MOVE)
@@ -154,6 +154,9 @@ def turned_xyz(e): # the same for SteamVR's rotate_xyz (x first, then y, then z)
     x, y, z = (math.radians(a) for a in e); cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
     c = [lean((cz * cy, sz * cy, -sy)), lean((cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx)), lean((cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx))]
     return [round(math.degrees(a), 3) for a in (math.atan2(c[1][2], c[2][2]), math.asin(max(-1, min(1, -c[0][2]))), math.atan2(c[0][1], c[0][0]))]
+def more_points(c, m): # what OpenXR games ask for that know another controller: Index and Vive wand say grip, the wand has its right hand under names of its own. A point that is missing gives them the raw pose, 10 cm in front of the hand
+    o = dict(grip=c['openxr_grip'], openxr_pinch=dict(component_local=dict(origin=[-.043 * m, -.0158, .0377], rotate_xyz=[-90.0, -39.4, -90.0])), openxr_poke=dict(component_local=dict(origin=[.0225 * m, -.0669, .0156], rotate_xyz=[-6.3, -45.1, -89.2]))) # thumb to finger and fingertip as SteamVR has them for Touch
+    return {**o, **({'openxr_handmodel_r': c['openxr_handmodel'], 'openxr_pinch_r': o['openxr_pinch'], 'openxr_poke_r': o['openxr_poke']} if m > 0 else {})}
 def move_all(j, m): # every place, axis and direction in the model's description; m: 1 right, -1 left
     at = lambda o: [round(o[0] + MOVE[0] * m / 1e3, 5)] + [round(a + b / 1e3, 5) for a, b in zip(lean(o)[1:], MOVE[1:])]
     for c in j['components'].values():
@@ -186,5 +189,5 @@ if __name__ == '__main__':
             trigger=dict(filename='trigger.obj', motion=dict(type='rotate', controller_axis=1, controller_axis_component=0, trigger_path='/input/trigger', value_mapping=[0.0, -PULL], pivot=[0.0, HINGE[0] / 1e3, HINGE[1] / 1e3], axis=[1.0, 0.0, 0.0]), component_local=dict(origin=[.0043 * m, -.005, .022], rotate_xyz=[0.0, 0.0, 0.0])),
             button_grip=dict(filename='grip.obj', motion=dict(type='translate', trigger_path='/input/grip', controller_axis=2, controller_axis_component=0, value_mapping=[0.0, .0014], axis=[1.0 * m, 0.0, 0.0]), component_local=dict(origin=[-.008 * m, .0155, .069], rotate_xyz=[0.0, 0.0, 0.0])),
             base=still([0.0, -.014, .174], [-.821, -180.0, 0.0]), tip=still([0.0, -.01, -.007], [-21.282, 3.0, 0.0]), front=still([0.0, -.01, -.007], [-55.0, 0.0, 0.0])))
-        move_all(j, m); j['components'].update(gdc2015=still([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]), handgrip=still([0.0, .003, .097], [5.037, 0.0, 0.0]), openxr_grip=still([-.007 * m, -.0018, .1019], [20.6, 0.0, 0.0]), openxr_aim=still([-.007 * m, -.0389, .0095], [-39.4, 0.0, 0.0]), openxr_handmodel=still([.0112 * m, -.0018, .1019], [-39.4, 0.0, 0.0])) # as Touch
+        move_all(j, m); j['components'].update(gdc2015=still([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]), handgrip=still([0.0, .003, .097], [5.037, 0.0, 0.0]), openxr_grip=still([-.007 * m, -.0018, .1019], [20.6, 0.0, 0.0]), openxr_aim=still([-.007 * m, -.0389, .0095], [-39.4, 0.0, 0.0]), openxr_handmodel=still([.0112 * m, -.0018, .1019], [-39.4, 0.0, 0.0])); j['components'].update(more_points(j['components'], m)) # as Touch
         json.dump(j, open(d + 'neo3_%s.json' % s, 'w', newline='\n'), indent=1)

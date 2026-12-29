@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 21](../../releases/tag/v1.0.0-beta.21)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 22](../../releases/tag/v1.0.0-beta.22)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.21), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.22), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -130,7 +130,8 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | A tracker on an object stays where it was | The cameras don't see it. Look at it, with its PICO side towards you. |
 | Hands shake while the controllers vibrate | Make **Vibration length** shorter in SteamVR's **Settings > Neo 3 Link**. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
-| Hands sit wrong where you set your own offsets with PICO Link | Set them back in the game, or put `gameGrip = 1` in the settings file. |
+| Hands sit wrong in one game | Reset hand offsets you set there for PICO Link or an earlier beta. To keep offsets made with PICO Link, put `gameGrip = 1` in the settings file. |
+| A game shows no Oculus Touch in its controller bindings | Choose **Index**, for example in The 7th Guest VR. Your hands sit the same. |
 | The world moves a little when you turn your head | **Advanced > Picture timing**. Moves with your head: more. Against it: less. Usual values: 11.5 ms at 90 Hz, 14 ms at 72 Hz. |
 | It feels wrong after changing settings | Press **Reset to defaults**. |
 
@@ -140,9 +141,9 @@ Still stuck? Open an [issue](../../issues) with the lines containing `n3ldp:` fr
 
 - **Rooted headset:** choose **Grant** when Magisk asks. Touch then goes through the cable instead of Wi-Fi.
 - **Privacy:** the app sends touch, button, hand and position data to your PC over your home network, unencrypted. Nothing goes to the internet, except that the PC window asks GitHub for new versions, and downloads one when you press **Update now**. You can switch the asking off.
-- **Tested with:** one rooted headset and one without root, Windows 11, RTX 3080 Ti. AMD cards are untested. The Neo 3 Pro and Business Streaming aren't supported.
+- **Tested with:** one rooted headset and one without root, Windows 11, RTX 3080 Ti. AMD cards are untested. The Neo 3 Pro and Business Streaming aren't supported. The driver has loaded on one Neo 3 Pro, [with quirks](../../issues/6).
 - **Linux:** there's an experimental [Linux version](linux/README.md). 🐉 Here be dragons: it has only run on my Steam Deck.
-- **Source:** [`src`](src), built with the scripts in [`tools`](tools). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs).
+- **Source:** [`src`](src), built with the scripts in [`tools`](tools) and formatted with clang-format (`tools/format.sh`). Publishing your own version? Put your name in `Author` in [`src/window/headset.cs`](src/window/headset.cs).
 
 **Like it?** You can support my work on [Ko-fi](https://ko-fi.com/virtuallyreal) or [GitHub Sponsors](https://github.com/sponsors/GmoLargey).
 

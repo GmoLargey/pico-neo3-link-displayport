@@ -1,0 +1,7 @@
+# written by scripts, some of which read them back
+src/driver/picture_shader.h
+src/driver/predictor_table.h
+src/driver/predictor_ctl_table.h
+src/driver/hand_poses.h
+src/driver/thumb_poses.h
+src/tests/rest_table.h

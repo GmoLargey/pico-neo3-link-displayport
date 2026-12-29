@@ -1,5 +1,6 @@
 # Writes what SteamVR needs to know about bare hands as devices of their own: input profile, bindings, and a small pointer as their model. Run from the project root.
-import json, math, os
+import json, math, os, sys
+sys.path.insert(0, 'tools'); from gen_controller import more_points
 R = 'package/pc/n3ldp/resources/'; hands = ('left', 'right'); T = 'n3ldp_hand'
 def put(f, j): os.makedirs(os.path.dirname(R + f), exist_ok=True); json.dump(j, open(R + f, 'w', newline='\n'), indent=1)
 u = lambda h, p: '/user/hand/%s/%s' % (h, p)
@@ -29,7 +30,8 @@ N = 12; ball = [(math.sin(math.pi * i / 6) * math.cos(2 * math.pi * k / N), math
 f = [t for i in range(6) for k in range(N) for a, b, c, d in [(i * N + k + 1, i * N + (k + 1) % N + 1, (i + 1) * N + (k + 1) % N + 1, (i + 1) * N + k + 1)] for t in ([(a, b, c)] if i else []) + ([(a, c, d)] if i < 5 else [])]
 for h in hands:
     m = 'hand_' + h[0]; s = 1 if h == 'right' else -1; tip = dict(origin=[s * -0.030, -0.004, 0.070], rotate_xyz=[-21.3, s * 3.0, 0.0])
-    put('rendermodels/%s/%s.json' % (m, m), dict(components=dict(body=dict(filename='pointer.obj', component_local=tip), tip=dict(component_local=tip), handgrip=dict(component_local=dict(origin=[0, 0.003, 0.097], rotate_xyz=[5.0, 0, 0])), base=dict(component_local=dict(origin=[0, -0.014, 0.174], rotate_xyz=[-0.8, -180, 0])), grip=dict(component_local=dict(origin=[0, 0.003, 0.097], rotate_xyz=[5.0, 0, 0])))))
+    xr = dict(openxr_grip=dict(component_local=dict(origin=[s * -.007, -.0018, .1019], rotate_xyz=[20.6, 0.0, 0.0])), openxr_aim=dict(component_local=tip), openxr_handmodel=dict(component_local=dict(origin=[s * .0112, -.0018, .1019], rotate_xyz=[-39.4, 0.0, 0.0]))); xr.update(more_points(xr, s)) # OpenXR games: the hand as it holds a controller
+    put('rendermodels/%s/%s.json' % (m, m), dict(components=dict(body=dict(filename='pointer.obj', component_local=tip), tip=dict(component_local=tip), handgrip=dict(component_local=dict(origin=[0, 0.003, 0.097], rotate_xyz=[5.0, 0, 0])), base=dict(component_local=dict(origin=[0, -0.014, 0.174], rotate_xyz=[-0.8, -180, 0])), **xr)))
     d = R + 'rendermodels/%s/' % m
     open(d + 'pointer.obj', 'w', newline='\n').write('mtllib pointer.mtl\n' + ''.join('v %.5f %.5f %.5f\n' % tuple(q * 0.005 + o for q, o in zip(p, tip['origin'])) for p in ball) + 'vt 0.5 0.5\n' + ''.join('vn %.4f %.4f %.4f\n' % p for p in ball) + 'usemtl pointer\n' + ''.join('f %s\n' % ' '.join('%d/1/%d' % (i, i) for i in t) for t in f)) # SteamVR draws the points where the file says, component_local is only what it tells games
     open(d + 'pointer.mtl', 'w', newline='\n').write('newmtl pointer\nKd 1 1 1\nmap_Kd pointer.tga\n')

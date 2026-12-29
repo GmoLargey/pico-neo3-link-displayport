@@ -1,0 +1,18 @@
+# The style of all C, C++, C# and Java code here. Format everything with: bash tools/format.sh
+BasedOnStyle: LLVM
+ColumnLimit: 120
+IndentWidth: 2
+SortIncludes: Never # windows.h and the SteamVR headers need their order
+AllowShortBlocksOnASingleLine: Empty
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+AllowShortCaseLabelsOnASingleLine: true
+AlwaysBreakBeforeMultilineStrings: false
+BreakTemplateDeclarations: MultiLine
+PackConstructorInitializers: NextLine
+SpaceAfterCStyleCast: false
+SpacesBeforeTrailingComments: 1
+BreakStringLiterals: false
+SeparateDefinitionBlocks: Always
