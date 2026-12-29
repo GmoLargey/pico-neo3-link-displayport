@@ -19,6 +19,14 @@
   {
    "app_key": "openvr.component.vrcompositor",
    "binding_url": "menu_bindings_n3ldp_hand.json"
+  },
+  {
+   "app_key": "steam.app.712240",
+   "binding_url": "sneaky_bears_n3ldp_hand.json"
+  },
+  {
+   "app_key": "steam.app.779730",
+   "binding_url": "as_vive_n3ldp_hand.json"
   }
  ],
  "input_source": {

@@ -23,7 +23,8 @@ public:
 
   std::atomic<int> objects{0}; // Motion Trackers on objects, each with its own number for as long as SteamVR runs
   std::atomic<bool> bodySeen{false};
-  std::atomic<bool> oculusHold{false}, menu{false}; // the game counts hands as Oculus does; SteamVR's menu is open
+  std::atomic<bool> fitting{false}, fitDirty{false}; // "Fit my hands" of the PC window; a new fit is to be saved
+  std::atomic<bool> oculusHold{false}, menu{false};  // the game counts hands as Oculus does; SteamVR's menu is open
   std::atomic<bool> game{false}, seen[2]{}, opticsDirty{false}, fringeDirty{false}, boundaryDirty{false},
       gotAxis{false}, gotIpd{false}, saveLatency{false};
   std::atomic<int> battery[2]{-1, -1};
@@ -81,6 +82,16 @@ public:
 
   ~Session() { stop(); }
 
+  HandFit fit() {
+    std::lock_guard l(fitLock_);
+    return fit_;
+  }
+
+  void setFit(const HandFit &f) {
+    std::lock_guard l(fitLock_);
+    fit_ = f;
+  }
+
 private:
   std::unique_ptr<Transport> tx_;
   std::thread reader_, writer_;
@@ -88,6 +99,10 @@ private:
   std::mutex wl_, hl_;
   std::condition_variable cv_;
   HapticHand haptic_[2];
+  std::mutex fitLock_;
+  HandFit fit_; // of the running game
+  bool fitGrip_[2]{}, fitHeld_[2]{};
+  Pose fitDrawn_[2];
   int asks_ = 0;
   HeadPredictor predictor_;
   CalmSpeed calm_;
@@ -477,6 +492,7 @@ private:
         Q rot;
         V3 off{};
         if (oculusHold && !menu) holdLikeOculus(rot, off, h ? -1 : 1); // hands pass for Touch controllers too
+        if (game && !menu) fit().forHand(h).apply(rot, off);
         const vr::DriverPose_t p = makePose(attach(n.o.pose, rot, off), n.t - now, 1, 10, 30);
         if (handPads_) {
           ctrlAt_[h] = 0;
@@ -655,6 +671,39 @@ private:
     headAt_ = now;
   }
 
+  bool fits() const { return fitting && game && !menu; }
+
+  // While fitting, holding grip stops the drawn hand where it is. The real one is moved into it, and letting go makes
+  // that the game's correction. True: the hand is held, `p` is where.
+  bool fitHand(int h, const Pose &q, const Q &rot, const V3 &off, Pose &p) {
+    const bool hold = fits() && fitGrip_[h];
+    if (!hold && !fitHeld_[h]) return false;
+    if (hold != fitHeld_[h]) {
+      if (hold) {
+        fitDrawn_[h] = p;
+        fitDrawn_[h].v = fitDrawn_[h].w = {};
+      } else if (fits()) {
+        setFit(HandFit::between(attach(q, rot, off), fitDrawn_[h]).forHand(h));
+        fitDirty = true;
+      }
+      fitHeld_[h] = hold;
+      vr::VREvent_HapticVibration_t e{};
+      e.fDurationSeconds = 0.03f;
+      e.fAmplitude = 1;
+      vibrate(h, e);
+    }
+    p = hold ? fitDrawn_[h] : attach(q, rot, off);
+    return hold;
+  }
+
+  Keys fitKeys(int h, Keys k) { // the game gets none of the buttons meanwhile, only PICO's button goes through
+    fitGrip_[h] = k.grip > 0.8f || ((k.buttons & N3L_BTN_GRIP) && k.grip <= 0);
+    if (!fits()) return k;
+    Keys r;
+    r.buttons = k.buttons & N3L_BTN_HOME;
+    return r;
+  }
+
   void controller(int h, Pose q, double t, double now) {
     Settings s = cfg();
     if (!s.pads) {
@@ -680,7 +729,16 @@ private:
     V3 off{o.x * m, o.y, o.z};
     if (!(s.gameGrip && game)) holdLikeTouch(rot, off, m); // PICO's own placement is for its own zero point
     if (oculusHold && !menu) holdLikeOculus(rot, off, m);
-    vr::DriverPose_t p = makePose(attach(q, rot, off), t - s.poseLatency - now, s.ctrlPrediction, 25, 60);
+    const Q rot0 = rot;
+    const V3 off0 = off;
+    if (game && !menu) fit().forHand(h).apply(rot, off);
+    Pose at = attach(q, rot, off);
+    if (!fitHand(h, q, rot0, off0, at) && game && !menu) { // a fit just made counts from here on
+      rot = rot0, off = off0;
+      fit().forHand(h).apply(rot, off);
+      at = attach(q, rot, off);
+    }
+    vr::DriverPose_t p = makePose(at, t - s.poseLatency - now, s.ctrlPrediction, 25, 60);
     // PICO's headset service sends the pose of 20 ms later and its driver calls that the present one
     p.poseTimeOffset += ahead - extra;
     ctrl[h].submit(p);
@@ -734,9 +792,9 @@ private:
     s.keys.touch |= touchFromApp(h, now);
     gripAt_[h] = s.keys.grip > 200 ? now : -9;
     if (h)
-      tune(now - gripAt_[0] < 0.25 && now - gripAt_[1] < 0.25,
+      tune(!fits() && now - gripAt_[0] < 0.25 && now - gripAt_[1] < 0.25,
            decodeKeys(s.keys, (float)cfg().stickDeadzone)); // one packet per hand here, so the left grip is remembered
-    if (cfg().pads && !hands_) ctrl[h].keys(decodeKeys(s.keys, (float)cfg().stickDeadzone), t - now, now);
+    if (cfg().pads && !hands_) ctrl[h].keys(fitKeys(h, decodeKeys(s.keys, (float)cfg().stickDeadzone)), t - now, now);
     if (s.battery) battery[h] = s.battery <= 5 ? s.battery * 20 : std::min<int>(s.battery, 100);
   }
 
@@ -809,10 +867,10 @@ private:
       helperKeys_ = (x.flags & N3L_F_SYSTEM ? 1 : 0) | (x.flags & N3L_F_SELECT ? 2 : 0);
       buzzAck_ = x.buzz_no;
       double dz = cfg().stickDeadzone;
-      tune(x.keys[0].grip > 200 && x.keys[1].grip > 200, decodeKeys(x.keys[1], (float)dz));
+      tune(!fits() && x.keys[0].grip > 200 && x.keys[1].grip > 200, decodeKeys(x.keys[1], (float)dz));
       for (int h = 0; h < 2; h++)
         if (x.flags & (h ? N3L_F_RIGHT : N3L_F_LEFT)) {
-          if (cfg().pads && !hands_) ctrl[h].keys(decodeKeys(x.keys[h], (float)dz), t - now, now);
+          if (cfg().pads && !hands_) ctrl[h].keys(fitKeys(h, decodeKeys(x.keys[h], (float)dz)), t - now, now);
           if (x.battery[h]) battery[h] = x.battery[h] * 20;
         }
       return true;

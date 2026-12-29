@@ -174,12 +174,15 @@ class Win {
     }
     Btn("guide").Click += (o, e) => Process.Start(Pc.Guide + "#readme");
     Btn("help").Click += (o, e) => Process.Start(Pc.Guide + "/issues");
+    GamesPage();
     Btn("offPc").Click += (o, e) => {
       if (Ask("Take the driver out of SteamVR" + (Pc.HasPicoLink ? " and put PICO Link's driver back" : "") +
               "?\n\nYour settings and the driver's files stay in " + Pc.Target +
               ". You can delete that folder afterwards."))
         Work("Removing from this PC", l => {
           Starter.Stop();
+          int back = Games.UndoAll();
+          if (back > 0) l("Games set to a Vive are back as they were: " + back);
           int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l);
           if (r == 0) Pc.Forget();
           return r;
@@ -296,7 +299,7 @@ class Win {
     show(sl.Value);
   }
 
-  static readonly string[] Pages = { "Home", "Picture", "Tracking", "System", "Advanced" };
+  static readonly string[] Pages = { "Home", "Picture", "Tracking", "Games", "System", "Advanced" };
   readonly List<Slider> small = new List<Slider>(); // the short ones: Tag is {key, default, factor}
 
   void Small(string panel, string label, string key, double lo, double hi, double step, double def, double factor,
@@ -384,8 +387,23 @@ class Win {
     down.Children.Add(
         pointingOff = Words("Your hands act as controllers: a pinch is the trigger, a fist is the grip.", "Dim", 6, 0));
     all.Children.Add(Card(down, 12));
-    var g = new Window { Title = "Neo 3 Link - Hand gestures",
-                         Width = 820,
+    var g = Extra("Hand gestures", 820, all);
+    hands = g;
+    bool old = filling;
+    filling = true;
+    foreach (var b in choices) {
+      var t = (string[])b.Tag;
+      b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1];
+    }
+    filling = old;
+    HandsOn(Pc.Get(Pc.Ini, "handTracking", "0") != "0");
+    return g;
+  }
+
+  // a second window, which is only hidden when it is closed
+  Window Extra(string title, double wide, UIElement all) {
+    var g = new Window { Title = "Neo 3 Link - " + title,
+                         Width = wide,
                          SizeToContent = SizeToContent.Height,
                          MaxHeight = SystemParameters.WorkArea.Height,
                          ResizeMode = ResizeMode.NoResize,
@@ -411,15 +429,6 @@ class Win {
     g.PreviewKeyDown += (o, e) => {
       if (e.Key == System.Windows.Input.Key.Escape) g.Close();
     };
-    hands = g;
-    bool old = filling;
-    filling = true;
-    foreach (var b in choices) {
-      var t = (string[])b.Tag;
-      b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1];
-    }
-    filling = old;
-    HandsOn(Pc.Get(Pc.Ini, "handTracking", "0") != "0");
     return g;
   }
 
@@ -431,13 +440,16 @@ class Win {
     return new Border { Style = (Style)w.Resources["Card"], Margin = new Thickness(0, top, 0, 0), Child = child };
   }
 
-  static Image Hand(string name, double size) { // made by tools/gen_hands.cpp. The fingers that count are green
+  // made by tools/gen_hands.cpp. The fingers that count are green
+  static Image Hand(string name, double size) { return Picture(name, size, size); }
+
+  static Image Picture(string name, double wide, double high) {
     using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".png")) {
       var p = new System.Windows.Media.Imaging
                   .PngBitmapDecoder(s, System.Windows.Media.Imaging.BitmapCreateOptions.None,
                                     System.Windows.Media.Imaging.BitmapCacheOption.OnLoad)
                   .Frames[0];
-      var i = new Image { Source = p, Width = size, Height = size };
+      var i = new Image { Source = p, Width = wide, Height = high };
       RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
       return i;
     }
@@ -488,6 +500,187 @@ class Win {
       choices.Add(b);
     }
     return row;
+  }
+
+  // ---- the page for games that need something else than Oculus Touch, see games.cs
+  Window steps;
+  bool listed;
+
+  void GamesPage() {
+    foreach (var t in new[] { "No hands", "Hands in wrong place", "Wrong height", "Doesn't start" }) {
+      var b = new ToggleButton { Content = t, Style = (Style)w.Resources["Pick"] };
+      System.Windows.Automation.AutomationProperties.SetName(b, t);
+      b.Click += (o, e) => GameShown();
+      Get<WrapPanel>("wrong").Children.Add(b);
+    }
+    var c = Get<ComboBox>("game");
+    c.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((o, e) => {
+                   trouble = "";
+                   GameShown();
+                 }));
+    c.SelectionChanged += (o, e) => w.Dispatcher.BeginInvoke((Action)GameShown);
+    foreach (var n in new[] { "Yes", "Partly", "No" }) Get<RadioButton>("helped" + n).Checked += (o, e) => GameShown();
+    Get<RadioButton>("navGames").Checked += (o, e) => {
+      if (!listed) c.ItemsSource = Games.All();
+      if (!listed && c.Items.Count > 0 && ((Game)c.Items[0]).Last > 0) c.SelectedIndex = 0; // the one just played
+      listed = true;
+      GameShown();
+    };
+    w.Activated += (o, e) => { // back from SteamVR's settings
+      if (listed) GameShown();
+    };
+    Btn("steps").Click += (o, e) => {
+      if (steps == null) {
+        steps = Steps();
+        steps.Owner = w;
+      }
+      steps.Show();
+      steps.Activate();
+    };
+    Btn("report").Click += (o, e) => Process.Start(GameReport());
+    Btn("vive").Click += (o, e) => GameSet(false);
+    Btn("viveUndo").Click += (o, e) => GameSet(true);
+    var look =
+        new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; // the driver writes each fit into its settings
+    look.Tick += (o, e) => {
+      GameShown();
+      if (!Fitting) look.Stop();
+    };
+    Btn("fit").Click += (o, e) => {
+      Pc.Set(Pc.Ini, "fitHands", Fitting ? "0" : "1");
+      if (Fitting) look.Start();
+      GameShown();
+    };
+    Btn("fitUndo").Click += (o, e) => {
+      Games.FitUndo(Chosen());
+      GameShown();
+    };
+  }
+
+  static bool Fitting {
+    get { return Pc.Number("fitHands", 0) != 0; }
+  }
+
+  bool setting;                     // SteamVR's settings are being changed
+  string trouble = "", undone = ""; // undone: the game put back last
+  const string Apply = "Restart the game to apply. If nothing changes, restart SteamVR too.";
+
+  void GameSet(bool undo) {
+    var g = Chosen();
+    if (g == null || setting) return;
+    setting = true;
+    trouble = "";
+    GameShown();
+    var t = new Thread(() => {
+      string bad = "";
+      try {
+        if (undo)
+          Games.Undo(g.Key);
+        else
+          Games.Vive(g);
+      } catch (Exception e) {
+        bad = e.Message;
+      }
+      Starter.Log((undo ? "Vive undone for " : "Vive set for ") + g.Key + (bad != "" ? ": " + bad : ""));
+      w.Dispatcher.BeginInvoke((Action)(() => {
+        setting = false;
+        trouble = bad;
+        undone = undo && bad == "" ? g.Key : "";
+        GameShown();
+      }));
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+
+  Game Chosen() {
+    string t = Get<ComboBox>("game").Text.Trim();
+    return Get<ComboBox>("game").Items.Cast<Game>().FirstOrDefault(
+        g => string.Equals(g.Name, t, StringComparison.CurrentCultureIgnoreCase));
+  }
+
+  IEnumerable<string> Wrong() {
+    return Get<WrapPanel>("wrong")
+        .Children.Cast<ToggleButton>()
+        .Where(b => b.IsChecked == true)
+        .Select(b => (string)b.Content);
+  }
+
+  string Helped() {
+    return new[] { "Yes", "Partly", "No" }.FirstOrDefault(n => Get<RadioButton>("helped" + n).IsChecked == true) ?? "";
+  }
+
+  void GameShown() {
+    string name = Get<ComboBox>("game").Text.Trim();
+    var g = Chosen();
+    var n = Games.Look(g);
+    bool vive = n.Vive && n.Hmd, undo = Games.CanUndo(g), can = !undo && !vive && !n.Driver && Games.Can(g);
+    Text("shown").Text = setting                        ? "One moment..."
+                         : trouble != ""                ? trouble
+                         : g != null && undone == g.Key ? "Back as it was. " + Apply
+                         : name == ""                   ? "Choose the game first."
+                         : g == null                    ? "Not in Steam's list. You can report it all the same."
+                         : n.Driver                     ? "The driver has its own setting for this game already."
+                         : vive                         ? "This game now sees a Vive. " + Apply
+                         : n.Vive                       ? "The controllers pass for a Vive's, the headset does not."
+                         : n.As != ""                   ? "This game sees " + Games.Called(n.As) + " controllers."
+                         : can                          ? "Not changed for this game yet."
+                                                        : "A newer game. It only works by hand: Show me how.";
+    Get<Ellipse>("shownDot").Fill = g != null && (n.Driver || vive)        ? Good
+                                    : trouble != "" || g != null && n.Vive ? Wait
+                                                                           : Off;
+    Btn("vive").Visibility = undo ? Visibility.Collapsed : Visibility.Visible;
+    Btn("viveUndo").Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
+    Btn("vive").IsEnabled = can && !setting;
+    Btn("viveUndo").IsEnabled = !setting;
+    string fit = Games.Fit(g);
+    bool runs = Pc.SteamVRRuns;
+    Text("fitText").Text = Fitting     ? "Hold grip in the game now. As often as you like, then press Done."
+                           : fit != "" ? "Moved for this game."
+                           : runs      ? "Start the game first."
+                                       : "Start SteamVR and the game first.";
+    Get<Ellipse>("fitDot").Fill = Fitting ? Wait : fit != "" ? Good : Off;
+    Btn("fit").Content = Fitting ? "Done" : "Fit my hands";
+    Btn("fit").IsEnabled = runs || Fitting;
+    Btn("fitUndo").Visibility = fit != "" && !Fitting ? Visibility.Visible : Visibility.Collapsed;
+    Btn("report").IsEnabled = name != "" && Wrong().Any() && Helped() != "";
+  }
+
+  public string GameReport() {
+    var g = Chosen();
+    return Games.Report(g != null ? g.Name : Get<ComboBox>("game").Text.Trim(), g, Wrong(), Helped(), Games.Look(g),
+                        s.Rate);
+  }
+
+  Window Steps() {
+    var all = new StackPanel { Margin = new Thickness(24, 18, 24, 22) };
+    all.Children.Add(Words("Show a game a Vive", "Title", 0, 0));
+    ((TextBlock)all.Children[0]).Margin = new Thickness(2, 0, 0, 0);
+    all.Children.Add(
+        Words("Start SteamVR and the game first. All of this is in SteamVR's own settings.", "Dim", 2, 12));
+    var four = new UniformGrid { Columns = 2, Margin = new Thickness(-6, 0, -6, 0) };
+    four.Children.Add(Step(1, "SteamVR > Settings > Controllers > Manage Controller Bindings."));
+    four.Children.Add(Step(2, "Choose your game. Not there? Show More Applications."));
+    four.Children.Add(Step(3, "Press Edit, then Options at the top right."));
+    four.Children.Add(Step(4, "Compatibility Mode: Vive Controller. Tick Simulate HMD. Close, then restart the game."));
+    all.Children.Add(four);
+    all.Children.Add(
+        Words("Hands there, but in the wrong place? Controller Offsets, in the same list, moves and turns them.", "Dim",
+              10, 0));
+    all.Children.Add(Words("To undo it, choose the default binding of that game again.", "Dim", 2, 0));
+    return Extra("Show a game a Vive", 860, all);
+  }
+
+  UIElement Step(int n, string text) {
+    var p = new StackPanel();
+    p.Children.Add(Picture("step" + n, 380, 200));
+    var t = Words(n + ".  " + text, "Dim", 8, 0);
+    t.Foreground = Light;
+    p.Children.Add(t);
+    var c = Card(p, 0);
+    c.Margin = new Thickness(6);
+    c.Padding = new Thickness(9, 9, 9, 11);
+    return c;
   }
 
   void Ready(bool on) {
@@ -1061,6 +1254,25 @@ class Win {
   public void Shot(string file) { Shot(w, 944, 625, file); }
 
   public void ShotGestures(string file) { Shot(Gestures(), 804, 0, file); }
+
+  public void ShotSteps(string file) { Shot(Steps(), 844, 0, file); }
+
+  public string Says {
+    get {
+      return Text("shown").Text + " | " +
+             (Btn("vive").Visibility == Visibility.Visible ? "vive " + Btn("vive").IsEnabled : "undo") + " | " +
+             Btn("report").IsEnabled;
+    }
+  }
+
+  // for the tests: fills in the page for games
+  public void Tell(string game, string[] wrong, string helped) {
+    Page("Games");
+    Get<ComboBox>("game").Text = game;
+    foreach (ToggleButton b in Get<WrapPanel>("wrong").Children) b.IsChecked = wrong.Contains((string)b.Content);
+    if (helped != "") Get<RadioButton>("helped" + helped).IsChecked = true;
+    GameShown();
+  }
 
   // for the tests and the guide: a window as a picture, without showing it
   static void Shot(Window w, double wide, double high, string file) {

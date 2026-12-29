@@ -1,6 +1,6 @@
 # Writes what SteamVR needs to know about bare hands as devices of their own: input profile, bindings, and a small pointer as their model. Run from the project root.
 import json, math, os, sys
-sys.path.insert(0, 'tools'); from gen_controller import more_points
+sys.path.insert(0, 'tools'); from gen_controller import more_points; from gen_legacy import as_vive, for_sneaky_bears
 R = 'package/pc/n3ldp/resources/'; hands = ('left', 'right'); T = 'n3ldp_hand'
 def put(f, j): os.makedirs(os.path.dirname(R + f), exist_ok=True); json.dump(j, open(R + f, 'w', newline='\n'), indent=1)
 u = lambda h, p: '/user/hand/%s/%s' % (h, p)
@@ -11,7 +11,7 @@ for h in hands: src['/input/skeleton/' + h] = dict(type='skeleton', side=h, skel
 for p in ('raw', 'tip', 'grip', 'handgrip', 'base'): src['/pose/' + p] = pose
 put('input/n3ldp_hand_profile.json', dict(jsonid='input_profile', controller_type=T, device_class='TrackedDeviceClass_Controller', resource_root='n3ldp', driver_name='n3ldp', hand_priority=-1, legacy_binding='{n3ldp}/input/legacy_bindings_n3ldp_hand.json',
     remapping='{n3ldp}/input/n3ldp_hand_remapping.json', input_bindingui_mode='controller_handed', should_show_binding_errors=True, input_bindingui_left=dict(image='{vrlink}/icons/handtracking_left.svg'), input_bindingui_right=dict(image='{vrlink}/icons/handtracking_right.svg'),
-    default_bindings=[dict(app_key='openvr.component.vrcompositor', binding_url='menu_bindings_n3ldp_hand.json')], input_source=src))
+    default_bindings=[dict(app_key='openvr.component.vrcompositor', binding_url='menu_bindings_n3ldp_hand.json'), dict(app_key='steam.app.712240', binding_url='sneaky_bears_n3ldp_hand.json'), dict(app_key='steam.app.779730', binding_url='as_vive_n3ldp_hand.json')], input_source=src))
 # Games with a layout for the hands of Steam Link or Virtual Desktop get that one, others their Touch layout.
 def remap(kind, prio, pairs, **more): return dict(priority=prio, from_controller_type=kind, autoremappings=[{'from': u('right', 'input/' + a), 'to': u('right', 'input/' + b)} for a, b in pairs], **more)
 same = [(x, x) for x in ('index_pinch', 'middle_pinch', 'ring_pinch', 'pinky_pinch', 'grip', 'system')]; no = dict(simulate_controller_type=False, simulate_render_model=False, simulate_HMD=False); yes = dict(simulate_controller_type=True, simulate_render_model='full', simulate_HMD=True)
@@ -23,8 +23,9 @@ put('input/menu_bindings_n3ldp_hand.json', dict(action_manifest_version=0, app_k
     '/actions/lasermouse_secondary': dict(sources=[click(h, 'menu_click', '/actions/lasermouse_secondary/in/switchlaserhand', ('0.7', '0.65')) for h in hands]),
     '/actions/system': dict(sources=[click(h, 'system', '/actions/system/in/ToggleDashboard') for h in hands])}))
 old = lambda h, p, axis: [dict(path=u(h, 'input/' + p), mode='trigger', inputs=dict(click=dict(output='/actions/legacy/in/%s_%s_press' % (h, axis)), pull=dict(output='/actions/legacy/in/%s_%s' % (h, 'axis1_value' if axis == 'axis1' else 'axis2_value1'))), parameters=dict(haptic_amplitude='0'))]
-put('input/legacy_bindings_n3ldp_hand.json', dict(name='Neo 3 Link hands, older games', description='Pinch and fist for games made before SteamVR Input', controller_type=T, options=dict(simulated_controller_type='oculus_touch', simulate_rendermodel=True), bindings={'/actions/legacy': dict(
-    sources=[x for h in hands for x in old(h, 'index_pinch', 'axis1') + old(h, 'grip', 'axis2') + [dict(path=u(h, 'input/grip'), mode='button', inputs=dict(click=dict(output='/actions/legacy/in/%s_grip_press' % h)))]], poses=[dict(output='/actions/legacy/in/%s_Pose' % h.capitalize(), path=u(h, 'pose/raw')) for h in hands])}))
+older = dict(name='Neo 3 Link hands, older games', description='Pinch and fist for games made before SteamVR Input', controller_type=T, options=dict(simulated_controller_type='oculus_touch', simulate_rendermodel=True), bindings={'/actions/legacy': dict(
+    sources=[x for h in hands for x in old(h, 'index_pinch', 'axis1') + old(h, 'grip', 'axis2') + [dict(path=u(h, 'input/grip'), mode='button', inputs=dict(click=dict(output='/actions/legacy/in/%s_grip_press' % h)))]], poses=[dict(output='/actions/legacy/in/%s_Pose' % h.capitalize(), path=u(h, 'pose/raw')) for h in hands])})
+put('input/legacy_bindings_n3ldp_hand.json', older); put('input/sneaky_bears_n3ldp_hand.json', for_sneaky_bears(older)); put('input/as_vive_n3ldp_hand.json', as_vive(older)) # the hand's zero point lies as the controller's
 # The model: a small ball where thumb and index finger meet (measured on real pinches). The laser starts there and points where PICO's ray goes, which the driver tells SteamVR; tip in the file is for SteamVR versions that cannot take it.
 N = 12; ball = [(math.sin(math.pi * i / 6) * math.cos(2 * math.pi * k / N), math.cos(math.pi * i / 6), math.sin(math.pi * i / 6) * math.sin(2 * math.pi * k / N)) for i in range(7) for k in range(N)]
 f = [t for i in range(6) for k in range(N) for a, b, c, d in [(i * N + k + 1, i * N + (k + 1) % N + 1, (i + 1) * N + (k + 1) % N + 1, (i + 1) * N + k + 1)] for t in ([(a, b, c)] if i else []) + ([(a, c, d)] if i < 5 else [])]

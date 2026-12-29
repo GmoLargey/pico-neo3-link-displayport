@@ -183,6 +183,79 @@ inline bool namesProgram(const std::string &list, const std::string &path) {
   return false;
 }
 
+// Where a game draws a hand is its own affair, so each can have a correction: the hand moved by t and turned by r, in
+// its own axes. Counted for the left hand, the right one is its mirror image.
+struct HandFit {
+  Q r;
+  V3 t{};
+
+  static HandFit from(const double (&n)[6]) { // mm and degrees (rotation vector)
+    constexpr double d = 3.14159265358979 / 180;
+    return {fromRotvec({n[3] * d, n[4] * d, n[5] * d}), {n[0] / 1000, n[1] / 1000, n[2] / 1000}};
+  }
+
+  std::string text() const {
+    const V3 a = rotvec(r) * (180 / 3.14159265358979);
+    char b[120];
+    snprintf(b, sizeof b, "%.1f %.1f %.1f %.1f %.1f %.1f", t.x * 1000, t.y * 1000, t.z * 1000, a.x, a.y, a.z);
+    return b;
+  }
+
+  HandFit forHand(int h) const { return h ? HandFit{{r.w, r.x, -r.y, -r.z}, {-t.x, t.y, t.z}} : *this; }
+
+  void apply(Q &rot, V3 &offset) const { // on top of a placement as attach() takes it
+    rot = rot * r;
+    offset = rotate(conj(r), offset + t);
+  }
+
+  // what brings a hand that is at `hand` to where it was `drawn`
+  static HandFit between(const Pose &hand, const Pose &drawn) {
+    return {conj(hand.q) * drawn.q, rotate(conj(hand.q), drawn.p - hand.p)};
+  }
+};
+
+// Corrections the driver brings. Foosball VR: its glove holds 35 mm behind the wand's zero point, the fist on our
+// controller is 102 mm behind it, and the glove points along the wand (its finger bones, 2026-12-29)
+inline const char *const kHandFits = "Foosball VR/FoosballVR.exe: 25 -7.5 58 -45 0 0";
+
+// "Folder/game.exe: x y z rx ry rz | ...". False if the game is not in the list or its numbers make no sense
+inline bool handFitFor(const std::string &list, const std::string &path, HandFit &f) {
+  std::stringstream all(list);
+  for (std::string e; std::getline(all, e, '|');) {
+    const size_t c = e.rfind(':');
+    if (c == std::string::npos || !namesProgram(e.substr(0, c), path)) continue;
+    std::stringstream v(e.substr(c + 1));
+    double n[6];
+    for (double &x : n)
+      if (!(v >> x) || !(std::fabs(x) <= 1000)) return false;
+    f = HandFit::from(n);
+    return true;
+  }
+  return false;
+}
+
+// the list with this game's entry put in or changed
+inline std::string withHandFit(const std::string &list, const std::string &program, const HandFit &f) {
+  std::stringstream all(list);
+  std::string r;
+  for (std::string e; std::getline(all, e, '|');) {
+    const size_t c = e.rfind(':'), a = e.find_first_not_of(' '), b = e.find_last_not_of(' ');
+    if (c == std::string::npos || namesProgram(e.substr(0, c), program)) continue;
+    r += e.substr(a, b - a + 1) + " | ";
+  }
+  return r + program + ": " + f.text();
+}
+
+// how such a list names a game: from Steam's folder of games on, else folder and program
+inline std::string programName(std::string path) {
+  for (char &c : path)
+    if (c == '\\') c = '/';
+  const std::string common = "/steamapps/common/";
+  if (const size_t a = path.rfind(common); a != std::string::npos) return path.substr(a + common.size());
+  const size_t e = path.rfind('/'), d = e == std::string::npos || !e ? std::string::npos : path.rfind('/', e - 1);
+  return d == std::string::npos ? path : path.substr(d + 1);
+}
+
 struct Keys {
   uint8_t buttons = 0, touch = 0;
   float x = 0, y = 0, trigger = 0, grip = 0;

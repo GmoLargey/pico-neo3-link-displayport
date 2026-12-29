@@ -31,6 +31,18 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     return true;
   }
 
+  std::string game_; // the running game's program, "" for none
+
+  void applyFit(bool started = false) { // the running game's correction of the hands, and whether it is being made
+    HandFit f;
+    const bool any =
+        !game_.empty() && (handFitFor(raw_.str("handFit", ""), game_, f) || handFitFor(kHandFits, game_, f));
+    if (f.text() != s_->fit().text()) s_->setFit(f);
+    if (started && any) logf("this game has a correction for the hands: %s", f.text().c_str());
+    const bool on = raw_.num("fitHands", 0) != 0;
+    if (s_->fitting.exchange(on) != on) logf(on ? "fitting the hands: hold grip, move, let go" : "hands fitted");
+  }
+
   bool deskAsked_ = false; // once per start of SteamVR
 #ifdef _WIN32
   HANDLE deskTool_ = nullptr;
@@ -194,6 +206,12 @@ class Provider : public vr::IServerTrackedDeviceProvider {
 
   // rewrites the one line, keeps the rest of the file
   void save(const std::string &key, double value, const char *format = "%.1f") {
+    char n[32];
+    snprintf(n, sizeof n, format, value);
+    save(key, std::string(n));
+  }
+
+  void save(const std::string &key, const std::string &n) {
     std::string t;
     {
       std::ifstream f(ini_, std::ios::binary);
@@ -202,8 +220,6 @@ class Provider : public vr::IServerTrackedDeviceProvider {
       t = b.str();
     }
     if (t.empty()) return;
-    char n[32];
-    snprintf(n, sizeof n, format, value);
     raw_.kv[key] = n;
     const std::string v = key + " = " + n;
     size_t a = t.rfind("\n" + key + " "), e;
@@ -574,6 +590,8 @@ public:
       s_->hmd.optics.lens = lensFrom(c);
       logf("version 1.0, lens profile: %s", c.kv.empty() ? "built in" : "distortion.ini");
     }
+    game_.clear();
+    if (raw_.num("fitHands", 0)) save("fitHands", 0, "%.0f"); // left over from the last time
     s_->start();
     for (int i = 0; i < 200 && !(s_->gotAxis && s_->gotIpd); i++)
       Sleep(10); // have lens calibration before SteamVR asks for them
@@ -623,6 +641,9 @@ public:
           logf("%s", on ? "a game is running, controllers in the game grip"
                         : "no game, controllers in the grip for the void");
         const std::string path = on ? programPath(e.data.process.pid) : "";
+        if (!on && raw_.num("fitHands", 0)) save("fitHands", 0, "%.0f"); // ends with the game
+        game_ = path;
+        applyFit(true);
         const bool oculus = namesProgram(raw_.str("oculusHoldGames", "Lucky's Tale VR/LT.exe"), path);
         if (s_->oculusHold.exchange(oculus) != oculus)
           logf("%s", oculus ? "this game counts hands from the handle, as Oculus' own software does: corrected"
@@ -716,7 +737,12 @@ public:
     if (now > nextPage_) {
       nextPage_ = now + 0.25;
       repairGames();
-      if (loadIni()) logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000);
+      if (s_->fitDirty.exchange(false) && !game_.empty())
+        save("handFit", withHandFit(raw_.str("handFit", ""), programName(game_), s_->fit()));
+      if (loadIni()) {
+        logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000);
+        applyFit();
+      }
       pagePaths();
       syncPage();
       applyFringes();

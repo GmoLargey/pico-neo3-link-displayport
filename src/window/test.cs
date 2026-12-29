@@ -72,7 +72,7 @@ static class Test {
         w.Show(l[i]);
         w.Shot(Path.Combine(a[1], "win" + i + ".png"));
       }
-      foreach (var p in new[] { "Home", "Picture", "Tracking", "System", "Advanced" }) {
+      foreach (var p in new[] { "Home", "Picture", "Tracking", "Games", "System", "Advanced" }) {
         var w = new Win();
         var n = good();
         n.Cable = n.Dp = true;
@@ -82,6 +82,31 @@ static class Test {
         w.Shot(Path.Combine(a[1], "page" + p + ".png"));
       }
       new Win().ShotGestures(Path.Combine(a[1], "gestures.png"));
+      new Win().ShotSteps(Path.Combine(a[1], "steps.png"));
+      return 0;
+    }
+    // --test-games file game "problem|problem" [Yes|Partly|No]: the page as a picture, what it says and the report
+    if (a[0] == "--test-games") {
+      var w = new Win();
+      w.Show(new State { SteamVR = true, Installed = true, Current = true, Rate = 90 });
+      w.Tell(a[2], a[3].Split('|'), a.Length > 4 ? a[4] : "");
+      File.WriteAllText(a[1], w.Says + "\n" + w.GameReport());
+      w.Shot(Path.ChangeExtension(a[1], ".png"));
+      return 0;
+    }
+    // --test-vive file key [undo|undoall]: "Do it for me" without the window
+    if (a[0] == "--test-vive") {
+      try {
+        if (a.Length > 3 && a[3] == "undoall")
+          Games.UndoAll();
+        else if (a.Length > 3)
+          Games.Undo(a[2]);
+        else
+          Games.Vive(new Game { Key = a[2] });
+        File.WriteAllText(a[1], "done");
+      } catch (Exception e) {
+        File.WriteAllText(a[1], e.Message);
+      }
       return 0;
     }
     // the real download of a release, without installing it

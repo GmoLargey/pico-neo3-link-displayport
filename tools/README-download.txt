@@ -59,10 +59,12 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 23
-  - Lucky's Tale: the controllers are in the right place. Before, they pointed too high and sat 5 cm off.
-    If another game does the same, add its folder and program name to oculusHoldGames in the settings file
-    (n3ldp.ini in %LOCALAPPDATA%\n3ldp), with a | in between.
+NEW IN BETA 24
+  - New "Games" page in the "Neo 3 Link" window, for games with missing or misplaced hands:
+      Do it for me:  shows an older game an HTC Vive. Restart the game to apply.
+      Fit my hands:  hold grip in the game and the drawn hand stops. Move your hand into it and let go.
+      Both have an Undo and only change the game you chose. You can also report the game on GitHub there.
+  - Foosball VR and Sneaky Bears are set up by themselves.
   The headset app is the same as in beta 21.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases

@@ -191,6 +191,14 @@
     {
       "app_key": "openvr.component.vrcompositor",
       "binding_url": "vrcompositor_bindings_pico.json"
+    },
+    {
+      "app_key": "steam.app.712240",
+      "binding_url": "sneaky_bears_pico_controller.json"
+    },
+    {
+      "app_key": "steam.app.779730",
+      "binding_url": "as_vive_pico_controller.json"
     }
   ]
 }
