@@ -7,7 +7,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 >
 > **Known issue:** the world may start to wobble when you move your head, mostly after starting a game. **Restart SteamVR** and it's gone, see below. Expect problems, and please [report](https://github.com/GmoLargey/pico-neo3-link-displayport/issues) what happens on yours.
 
-**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview16)**
+**[⬇ Download the Linux preview](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/linux-preview17)**
 
 ## What you need
 
@@ -16,7 +16,7 @@ The Community DisplayPort driver for the Pico Neo 3 Link, by GmoLargey, for Stea
 - **SteamVR**, started once and closed again, and `python3`
 - The headset's cable with both plugs, DisplayPort and USB
 - On a Steam Deck, a DisplayPort adapter or dock **with its own power connected**. Without it, my headset kept losing the picture when a game started.
-- For touch without root, hand tracking and Motion Trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.26), see "Without USB debugging" there
+- For touch without root, hand tracking and Motion Trackers: the headset app from the [Windows download](https://github.com/GmoLargey/pico-neo3-link-displayport/releases/tag/v1.0.0-beta.27), see "Without USB debugging" there
 
 ## Start
 
@@ -55,6 +55,7 @@ SteamVR for Linux gives up its exact picture timing after a few late pictures in
 ## Known limits
 
 - For Windows only: the settings window, mirror window, sharpness and colours, the green ring for the hidden area, automatic sound and automatic start.
+- **The USB camera view** is only in the Windows version for now.
 - **Fit my hands** has no button here. For a game that draws its hands in the wrong place, set `fitHands = 1` in `n3ldp.ini` while it runs. Hold grip and the drawn hand stops, move your hand into it and let go. Set it back to `0` when it feels right.
 - Your boundary from the headset is passed on at every start, not saved in SteamVR.
 - Leave SteamVR's **Use Legacy Reprojection Mode** off. On Windows it freezes games until SteamVR is restarted.

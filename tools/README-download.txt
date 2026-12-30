@@ -59,11 +59,13 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 26
-  - Lower-spec PC? Switch on "Optimise SteamVR environment" on the "System" page and restart SteamVR:
-    no SteamVR Home, a plain picture background, a boundary with fewer lines, Room Setup at 20% resolution.
-    Switch it off to get your own settings back.
-    On a low-end PC, also set Resolution on the "Advanced" page to 1.0.
+NEW IN BETA 27
+  - See your room in SteamVR's Room View with a USB webcam:
+      1. Fix it to the front of the headset, looking straight ahead, and plug it into the PC.
+      2. Choose it on the new "Camera" page and restart SteamVR.
+      3. In the headset open SteamVR's menu and press Room View.
+    Rotate, flip and size are on the same page.
+    One camera gives a flat picture that sees less than your eyes do: be careful when you walk around.
   The headset app is the same as in beta 21.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases

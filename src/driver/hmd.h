@@ -2,6 +2,7 @@
 #pragma once
 #include "state.h"
 #include "sound.h"
+#include "camera.h"
 
 namespace {
 struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
@@ -10,6 +11,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
   Settings s = cfg();
   std::mutex lock;
   Optics optics;
+  Camera camera;
   float groups[12] = {};
   bool haveGroups = false;
   vr::DriverPose_t last = blankPose(true);
@@ -54,7 +56,7 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     setS(c, vr::Prop_InputProfilePath, "{n3ldp}/input/n3ldp_hmd_profile.json");
     setB(c, vr::Prop_WillDriftInYaw, false);
     setB(c, vr::Prop_ContainsProximitySensor, true);
-    setB(c, vr::Prop_HasCamera, false);
+    camera.describe(c, s.testCamera, s.usbCamera, s.cameraLook);
     setB(c, vr::Prop_IsOnDesktop, s.window);
     setF(c, vr::Prop_UserHeadToEyeDepthMeters, 0);
     {
@@ -188,11 +190,16 @@ struct Hmd : vr::ITrackedDeviceServerDriver, vr::IVRDisplayComponent {
     logf("hidden area %.0f, %.1f%% of the picture need not be drawn", size * 100, 100 * area(hiddenArea(0, size)));
   }
 
-  void Deactivate() override { id = ~0u; }
+  void Deactivate() override {
+    id = ~0u;
+    camera.stop();
+  }
 
   void EnterStandby() override {}
 
   void *GetComponent(const char *n) override {
+    if (camera.format && !strcmp(n, vr::IVRCameraComponent::Version))
+      return static_cast<vr::IVRCameraComponent *>(&camera);
     return !strcmp(n, vr::IVRDisplayComponent::Version) ? static_cast<vr::IVRDisplayComponent *>(this) : nullptr;
   }
 

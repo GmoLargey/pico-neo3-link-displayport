@@ -13,6 +13,14 @@ struct HmdMatrix34_t {
   float m[3][4];
 };
 
+struct HmdMatrix44_t {
+  float m[4][4];
+};
+
+struct HmdVector2_t {
+  float v[2];
+};
+
 struct DistortionCoordinates_t {
   float rfRed[2], rfGreen[2], rfBlue[2];
 };
@@ -66,6 +74,8 @@ enum Prop : int32_t {
   Prop_HardwareRevision = 1007,
   Prop_DeviceIsWireless = 1010,
   Prop_DeviceBatteryPercentage = 1012,
+  Prop_FirmwareVersion = 1018,
+  Prop_FPGAVersion = 1019,
   Prop_BlockServerShutdown = 1023,
   Prop_ContainsProximitySensor = 1025,
   Prop_DeviceProvidesBatteryStatus = 1026,
@@ -74,6 +84,10 @@ enum Prop : int32_t {
   Prop_DriverVersion = 1031,
   Prop_RegisteredDeviceType = 1036,
   Prop_InputProfilePath = 1037,
+  Prop_NumCameras = 1039,
+  Prop_CameraFrameLayout = 1040,
+  Prop_CameraStreamFormat = 1041,
+  Prop_AllowCameraToggle = 1055,
   Prop_SecondsFromVsyncToPhotons = 2001,
   Prop_DisplayFrequency = 2002,
   Prop_UserIpdMeters = 2003,
@@ -81,11 +95,14 @@ enum Prop : int32_t {
   Prop_IsOnDesktop = 2007,
   Prop_EdidVendorID = 2011,
   Prop_EdidProductID = 2015,
+  Prop_CameraToHeadTransform = 2016,
   Prop_UserHeadToEyeDepthMeters = 2026,
+  Prop_CameraFirmwareVersion = 2027,
   Prop_DisplayAllowNightMode = 2037,
   Prop_DisplayDebugMode = 2044,
   Prop_SupportsPrismCorrection = 2135,
   Prop_DriverProvidedChaperonePath = 2048,
+  Prop_CameraToHeadTransforms = 2055, // one for each camera
   Prop_AudioPlayback = 2300,
   Prop_AudioRecording = 2301, // ids of the headset's own sound devices
   Prop_ControllerRoleHint = 3007,
@@ -198,6 +215,21 @@ struct IVRPaths { // only in Valve's openvr_capi.h
   virtual int32_t HandleToString(uint64_t, char *, uint32_t, uint32_t *) = 0;
 };
 
+struct IVRBlockQueue { // a ring of memory blocks other programs can read; only in Valve's openvr_capi.h
+  static constexpr auto Version = "IVRBlockQueue_005";
+  virtual int32_t Create(uint64_t *queue, const char *path, uint32_t dataSize, uint32_t headerSize, uint32_t count,
+                         uint32_t flags) = 0;
+  virtual int32_t Connect(uint64_t *queue, const char *path) = 0;
+  virtual int32_t Destroy(uint64_t queue) = 0;
+  virtual int32_t AcquireWriteOnlyBlock(uint64_t queue, uint64_t *block, void **) = 0;
+  virtual int32_t ReleaseWriteOnlyBlock(uint64_t queue, uint64_t block) = 0;
+  virtual int32_t WaitAndAcquireReadOnlyBlock(uint64_t queue, uint64_t *block, const void **, int32_t which,
+                                              uint32_t ms) = 0;
+  virtual int32_t AcquireReadOnlyBlock(uint64_t queue, uint64_t *block, const void **, int32_t which) = 0;
+  virtual int32_t ReleaseReadOnlyBlock(uint64_t queue, uint64_t block) = 0;
+  virtual int32_t QueueHasReader(uint64_t queue, bool *) = 0;
+};
+
 struct IVRProperties {
   static constexpr auto Version = "IVRProperties_001";
   virtual int32_t ReadPropertyBatch(PropertyContainerHandle_t, void *, uint32_t) = 0;
@@ -246,6 +278,67 @@ struct IVRDisplayComponent {
   virtual void GetEyeOutputViewport(int32_t eye, uint32_t *x, uint32_t *y, uint32_t *w, uint32_t *h) = 0;
   virtual void GetProjectionRaw(int32_t eye, float *l, float *r, float *t, float *b) = 0;
   virtual DistortionCoordinates_t ComputeDistortion(int32_t eye, float u, float v) = 0;
+};
+
+enum {
+  CameraFormat_NV12 = 2,
+  CameraFormat_RGB24 = 3,
+  CameraFormat_YUYV16 = 5,
+  CameraFormat_MJPEG = 7,
+  CameraFormat_RGBX32 = 8
+};
+
+struct TrackedDevicePose_t {
+  HmdMatrix34_t mDeviceToAbsoluteTracking;
+  float vVelocity[3], vAngularVelocity[3];
+  int32_t eTrackingResult;
+  bool bPoseIsValid, bDeviceIsConnected;
+};
+
+static_assert(sizeof(TrackedDevicePose_t) == 80);
+
+struct alignas(8) CameraVideoStreamFrame_t {
+  int32_t nStreamFormat;
+  uint32_t nWidth, nHeight, nImageDataSize, nFrameSequence, nBufferIndex, nBufferCount, nExposureTime,
+      nISPFrameTimeStamp, nISPReferenceTimeStamp, nSyncCounter, nCamSyncEvents, nISPSyncEvents;
+  double flReferenceCamSyncTime, flFrameElapsedTime, flFrameDeliveryRate, flFrameCaptureTime_DriverAbsolute,
+      flFrameCaptureTime_ServerRelative;
+  uint64_t nFrameCaptureTicks_ServerAbsolute;
+  double flFrameCaptureTime_ClientRelative, flSyncMarkerError;
+  TrackedDevicePose_t RawTrackedDevicePose;
+  uint64_t pImageData;
+};
+
+static_assert(sizeof(CameraVideoStreamFrame_t) == 208);
+
+struct ICameraVideoSinkCallback {
+  virtual void OnCameraVideoSinkCallback() = 0;
+};
+
+struct IVRCameraComponent {
+  static constexpr auto Version = "IVRCameraComponent_003";
+  virtual bool GetCameraFrameDimensions(int32_t format, uint32_t *w, uint32_t *h) = 0;
+  virtual bool GetCameraFrameBufferingRequirements(int *count, uint32_t *size) = 0;
+  virtual bool SetCameraFrameBuffering(int count, void **, uint32_t size) = 0;
+  virtual bool SetCameraVideoStreamFormat(int32_t) = 0;
+  virtual int32_t GetCameraVideoStreamFormat() = 0;
+  virtual bool StartVideoStream() = 0;
+  virtual void StopVideoStream() = 0;
+  virtual bool IsVideoStreamActive(bool *paused, float *elapsed) = 0;
+  virtual const CameraVideoStreamFrame_t *GetVideoStreamFrame() = 0;
+  virtual void ReleaseVideoStreamFrame(const CameraVideoStreamFrame_t *) = 0;
+  virtual bool SetAutoExposure(bool) = 0;
+  virtual bool PauseVideoStream() = 0;
+  virtual bool ResumeVideoStream() = 0;
+  virtual bool GetCameraDistortion(uint32_t camera, float u, float v, float *x, float *y) = 0;
+  virtual bool GetCameraProjection(uint32_t camera, int32_t type, float n, float f, HmdMatrix44_t *) = 0;
+  virtual bool SetFrameRate(int, int) = 0;
+  virtual bool SetCameraVideoSinkCallback(ICameraVideoSinkCallback *) = 0;
+  virtual bool GetCameraCompatibilityMode(int32_t *) = 0;
+  virtual bool SetCameraCompatibilityMode(int32_t) = 0;
+  virtual bool GetCameraFrameBounds(int32_t type, uint32_t *l, uint32_t *t, uint32_t *w, uint32_t *h) = 0;
+  virtual bool GetCameraIntrinsics(uint32_t camera, int32_t type, HmdVector2_t *focal, HmdVector2_t *centre,
+                                   int32_t *kind, double *k) = 0;
 };
 
 struct IVRServerDriverHost {

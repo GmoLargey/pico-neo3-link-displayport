@@ -8,6 +8,7 @@
 #include "thumb_poses.h"
 #include "hands.h"
 #include "page.h"
+#include "view.h"
 #include <atomic>
 #include <condition_variable>
 #include <cstdarg>
@@ -88,7 +89,9 @@ struct Settings {
   int palm[2][2] /* hand, finger: HandReader::act */, point[3] /* index, middle, fist: 1 click, 2 right click */;
   std::string soundUsb;
   double stuckRest;
-  int udpPort, testW, testH, winW, winH;
+  std::string usbCamera; // part of its name, empty: none
+  CameraLook cameraLook;
+  int udpPort, testW, testH, winW, winH, testCamera;
   bool window, boundary, light;
 
   static Settings from(const Config &c) {
@@ -150,6 +153,13 @@ struct Settings {
     s.window = c.num("testWindow", 0) != 0;
     s.testW = (int)c.num("testRenderWidth", 0);
     s.testH = (int)c.num("testRenderHeight", 0);
+    s.testCamera = (int)c.num("testCamera", 0);
+    s.usbCamera = c.str("usbCamera", "");
+    s.cameraLook.angle = c.num("usbCameraAngle", 70);
+    const int turn = (int)c.num("usbCameraTurn", 0);
+    s.cameraLook.turn = turn == 90 || turn == 180 || turn == 270 ? turn : 0;
+    s.cameraLook.mirror = c.num("usbCameraMirror", 0) != 0;
+    s.cameraLook.fill = c.num("usbCameraFill", 0) != 0;
     s.boundary = c.num("useHeadsetBoundary", 1) != 0;
     s.light = c.num("lightSteamVR", 0) != 0;
     s.wifi = c.num("headsetApp", 1) != 0;

@@ -2,9 +2,9 @@
 
 # Neo 3 Link Community DisplayPort driver
 
-**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking and your boundary to SteamVR.
+**A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking, your boundary and a USB camera view to SteamVR.
 
-**[⬇ Download beta 26](../../releases/tag/v1.0.0-beta.26)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 27](../../releases/tag/v1.0.0-beta.27)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Camera](#see-your-room-with-a-usb-camera) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.26), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.27), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -89,6 +89,24 @@ Shows and records your game without the shaking of your head. The picture in you
 
 **R** records, **P** takes a photo, **F11** is full screen, a right-click hides the controls. Files are in **Videos > Neo 3 Link**.
 
+## See your room with a USB camera
+
+There's no passthrough in DisplayPort mode. A USB webcam on the front of the headset can show your room in SteamVR's **Room View** instead.
+
+1. Fix the webcam to the front of the headset, looking straight ahead, and plug it into the PC.
+2. Choose it on the **Camera** page of the PC window. The first time, restart SteamVR.
+3. In the headset open SteamVR's menu and press **Room View**.
+
+| On the Camera page | What it does |
+|---|---|
+| **Rotate**, **Flip left and right** | For a camera that's mounted sideways or upside down |
+| **Camera angle** | Things look too small: more. Too big: less. Most webcams need 60 to 85°, wide-angle ones 90° or more. |
+| **Stretch to fill Room View** | Fills your whole view by stretching the edges. Keep it off for [Alpha Views XR](https://github.com/GmoLargey/Alpha-Views-XR), or its cut-outs show the wrong place. |
+
+**Black edges after a change?** Restart SteamVR to fit the picture.
+
+One camera gives a flat picture that sees less than your eyes do, so **be careful when you walk around**. The camera is only on while SteamVR or a program shows its picture, and the pictures stay on your PC. Tested with a Logitech C922. Windows only for now.
+
 ## Settings
 
 In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link**. Most work while you play.
@@ -98,6 +116,7 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | **Home** | Start SteamVR with DisplayPort mode, show your desktop when SteamVR starts |
 | **Picture** | Sharpness and colour, colour fringes, mirror window, and **Hidden area**, which stops games drawing edges you can't see (on at 115) |
 | **Tracking** | Hand tracking and what each gesture does, body trackers, floor height, other controllers instead of PICO's |
+| **Camera** | [Your room](#see-your-room-with-a-usb-camera) through a USB webcam |
 | **Games** | Help for games with no hands, hands in the wrong place, or that don't start: show one a Vive, move its hands to yours, report it |
 | **System** | OpenXR runtime (has to be SteamVR), a lighter SteamVR environment, updates, reset, remove |
 | **Advanced** | Controller movement, picture timing, eye depth, resolution, 72 or 90 Hz |
@@ -131,6 +150,7 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | Black corners in a game | **Picture** page: open **Hidden area** and move the slider to the right. The far right switches it off. |
 | **Hidden area** changes nothing | Restart the game. The empty SteamVR void never shows it, and some games ignore it. |
 | A tracker on an object stays where it was | The cameras don't see it. Look at it, with its PICO side towards you. |
+| No picture from the USB camera | Check that it's plugged into the PC and chosen on the **Camera** page, and that no other program is using it. The driver looks for it again every 3 seconds. |
 | Hands shake while the controllers vibrate | Make **Vibration length** shorter in SteamVR's **Settings > Neo 3 Link**. |
 | A thumb stays down in games | Take the controller's battery out for 10 seconds. |
 | Hands sit wrong in one game | Reset hand offsets you set there for PICO Link or an earlier beta. To keep offsets made with PICO Link, put `gameGrip = 1` in `%LOCALAPPDATA%\n3ldp\n3ldp.ini`. |

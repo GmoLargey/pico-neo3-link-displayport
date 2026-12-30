@@ -131,10 +131,11 @@ class Win {
       if (!Ask(
               "Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini."))
         return;
-      if (Lighter.On) try {
-          Lighter.Set(false);
+      if (Lighter.On || RoomCamera.Chosen != "") try {
+          if (Lighter.On) Lighter.Set(false);
+          if (RoomCamera.Chosen != "") RoomCamera.Set("");
         } catch (Exception x) {
-          MessageBox.Show(w, "SteamVR's environment could not be put back, so nothing was reset.\n\n" + x.Message,
+          MessageBox.Show(w, "SteamVR's own settings could not be put back, so nothing was reset.\n\n" + x.Message,
                           "Neo 3 Link");
           return;
         }
@@ -193,6 +194,10 @@ class Win {
           if (Lighter.On) {
             Lighter.Set(false);
             l("SteamVR's environment is back as it was.");
+          }
+          if (RoomCamera.Chosen != "") {
+            RoomCamera.Set("");
+            l("SteamVR's camera view is back as it was.");
           }
           int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l);
           if (r == 0) Pc.Forget();
@@ -267,6 +272,19 @@ class Win {
     Small("tracking", "Sensitivity", "controllerSensitivity", 25, 300, 5, 1, 100, " %");
     Small("tracking", "Fast lead", "controllerExtraMs", 0, 40, 1, 0, 1, " ms");
     Small("depth", "Eye depth", "eyeDepthMm", 0, 60, 1, 38, 1, " mm");
+    Small("cameraMore", "Camera angle", "usbCameraAngle", 40, 120, 1, 70, 1, "°");
+    foreach (var d in new[] { "0", "90", "180", "270" }) {
+      string turn = d;
+      Get<RadioButton>("turn" + d).Checked += (o, e) => {
+        if (!filling) CameraLook("usbCameraTurn", turn);
+      };
+    }
+    Switched(Get<CheckBox>("cameraMirror"), on => Pc.Set(Pc.Ini, "usbCameraMirror", on ? "1" : "0"));
+    Switched(Get<CheckBox>("cameraFill"), on => CameraLook("usbCameraFill", on ? "1" : "0"));
+    Get<RadioButton>("navCamera").Checked += (o, e) => {
+      cameraSaid = "";
+      LookForCameras();
+    };
     Small("room", "Floor height", "floorHeightCm", -30, 30, 1, 0, 1, " cm");
     w.MaxHeight = SystemParameters.WorkArea.Height;
     w.SourceInitialized += (o, e) =>
@@ -319,6 +337,102 @@ class Win {
     th.Start();
   }
 
+  // ---- the Camera page: one button for each USB camera on this PC
+  List<string> cameras = Webcams.Test; // null: still looking
+  string camerasShown;                 // what the buttons were made for
+  bool looking, lookAgain, choosing;
+
+  void LookForCameras() { // when the page is opened, and while it is open, when something is plugged in
+    if (Get<StackPanel>("pageCamera").Visibility != Visibility.Visible) return;
+    if (looking) {
+      lookAgain = true;
+      return;
+    }
+    looking = true;
+    var t = new Thread(() => {
+      var l = Webcams.Names();
+      w.Dispatcher.BeginInvoke((Action)(() => {
+        looking = false;
+        cameras = l;
+        ShowCameras();
+        if (lookAgain) {
+          lookAgain = false;
+          LookForCameras();
+        }
+      }));
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+
+  void CameraLook(string key, string value) { // SteamVR keeps the shape of the picture until it is restarted
+    Pc.Set(Pc.Ini, key, value);
+    Text("cameraEdges").Visibility =
+        Pc.SteamVRRuns && RoomCamera.Chosen != "" ? Visibility.Visible : Visibility.Collapsed;
+  }
+
+  void ShowCameras() {
+    if (choosing) return;
+    string chosen = RoomCamera.Chosen;
+    var there = cameras ?? new List<string>();
+    string all = chosen + "\n" + string.Join("\n", there);
+    bool gone = chosen != "" && !there.Any(x => RoomCamera.Is(x, chosen));
+    var p = Get<WrapPanel>("cameras");
+    if (all != camerasShown) {
+      camerasShown = all;
+      p.Children.Clear();
+      var names = new List<string> { "" };
+      names.AddRange(there);
+      if (gone) names.Add(chosen);
+      string on = names.FirstOrDefault(x => RoomCamera.Is(x, chosen)) ?? "";
+      foreach (var n in names) {
+        string name = n;
+        var b = new RadioButton { GroupName = "camera", Content = name == "" ? "Off" : name, IsChecked = name == on,
+                                  Margin = new Thickness(0, 0, 8, 8) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(b, "camera_" + (name == "" ? "off" : name));
+        b.Checked += (o, e) => ChooseCamera(name);
+        p.Children.Add(b);
+      }
+    }
+    Say("cameraText", cameras == null      ? "Looking for cameras..."
+                      : gone               ? "This camera is not connected to the PC."
+                      : cameras.Count == 0 ? "No USB camera found. Plug one into this PC."
+                                           : cameraSaid);
+  }
+
+  string cameraSaid = "";
+
+  void Say(string text, string what) {
+    Text(text).Text = what;
+    Text(text).Visibility = what == "" ? Visibility.Collapsed : Visibility.Visible;
+  }
+
+  void ChooseCamera(string name) { // takes a few seconds with SteamVR closed
+    bool was = RoomCamera.Chosen != "";
+    choosing = true;
+    Get<WrapPanel>("cameras").IsEnabled = false;
+    Say("cameraText", "Changing SteamVR's settings...");
+    var t = new Thread(() => {
+      string bad = "";
+      try {
+        RoomCamera.Set(name);
+      } catch (Exception e) {
+        bad = e.Message;
+      }
+      Starter.Log("camera: " + (name == "" ? "off" : name) + (bad != "" ? ", " + bad : ""));
+      bool runs = Pc.SteamVRRuns;
+      w.Dispatcher.BeginInvoke((Action)(() => {
+        choosing = false;
+        Get<WrapPanel>("cameras").IsEnabled = true;
+        cameraSaid = bad != "" ? bad : runs && name != "" && !was ? "Restart SteamVR to finish." : "Done.";
+        camerasShown = null;
+        ShowCameras();
+      }));
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+
   void Slide(string name, string key, Action<double> show) { // shows at once, saves when the slider rests
     var sl = Get<Slider>(name);
     var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -338,12 +452,12 @@ class Win {
     show(sl.Value);
   }
 
-  static readonly string[] Pages = { "Home", "Picture", "Tracking", "Games", "System", "Advanced" };
+  static readonly string[] Pages = { "Home", "Picture", "Tracking", "Camera", "Games", "System", "Advanced" };
   readonly List<Slider> small = new List<Slider>(); // the short ones: Tag is {key, default, factor}
 
   void Small(string panel, string label, string key, double lo, double hi, double step, double def, double factor,
              string unit) {
-    bool quick = panel == "pictureMore" || panel == "fringes"; // seen at once in the headset
+    bool quick = panel == "pictureMore" || panel == "fringes" || panel == "cameraMore"; // seen at once in the headset
     var name = new TextBlock { Text = label, Width = 130, VerticalAlignment = VerticalAlignment.Center };
     var value =
         new TextBlock { Width = 64, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -367,7 +481,10 @@ class Win {
     var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(quick ? 60 : 300) };
     save.Tick += (o, e) => {
       save.Stop();
-      Pc.Set(Pc.Ini, key, Num(sl.Value / factor));
+      if (panel == "cameraMore")
+        CameraLook(key, Num(sl.Value / factor));
+      else
+        Pc.Set(Pc.Ini, key, Num(sl.Value / factor));
     };
     Action show = () => value.Text = Num(sl.Value) + unit;
     sl.ValueChanged += (o, e) => {
@@ -723,7 +840,7 @@ class Win {
   }
 
   void Ready(bool on) {
-    foreach (var p in new[] { "Picture", "Tracking", "Advanced" }) Get<StackPanel>("page" + p).IsEnabled = on;
+    foreach (var p in new[] { "Picture", "Tracking", "Camera", "Advanced" }) Get<StackPanel>("page" + p).IsEnabled = on;
     Get<Border>("files").IsEnabled = on;
   }
 
@@ -909,6 +1026,7 @@ class Win {
     if (m == 0x219) {
       usb = true;
       wake.Set();
+      LookForCameras();
     }
     return IntPtr.Zero;
   }
@@ -946,6 +1064,12 @@ class Win {
     }
     foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1";
     if (Get<CheckBox>("light").IsEnabled) Get<CheckBox>("light").IsChecked = Lighter.On;
+    ShowCameras();
+    LookForCameras();
+    string turned = Pc.Get(Pc.Ini, "usbCameraTurn", "0");
+    Get<RadioButton>(turned == "90" || turned == "180" || turned == "270" ? "turn" + turned : "turn0").IsChecked = true;
+    Get<CheckBox>("cameraMirror").IsChecked = Pc.Get(Pc.Ini, "usbCameraMirror", "0") != "0";
+    Get<CheckBox>("cameraFill").IsChecked = Pc.Get(Pc.Ini, "usbCameraFill", "0") != "0";
     Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0";
     Get<CheckBox>("desktop").IsChecked = Pc.Get(Pc.Ini, "desktopAtStart", "0") != "0";
     Get<CheckBox>("auto").IsChecked = Pc.AutoStart;

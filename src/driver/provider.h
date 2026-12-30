@@ -626,6 +626,7 @@ public:
     static const char *const v[] = {"ITrackedDeviceServerDriver_005",
                                     "IServerTrackedDeviceProvider_004",
                                     "IVRDisplayComponent_002",
+                                    "IVRCameraComponent_003",
                                     "IVRDriverInput_003",
                                     "IVRServerDriverHost_006",
                                     "IVRProperties_001",
@@ -749,6 +750,7 @@ public:
         save("handFit", withHandFit(raw_.str("handFit", ""), programName(game_), s_->fit()));
       if (loadIni()) {
         logf("settings reloaded, panel latency %.1f ms", cfg().vsyncToPhotons * 1000);
+        if (s_->hmd.camera.format) s_->hmd.camera.follow(cfg().usbCamera, cfg().cameraLook);
         applyFit();
       }
       pagePaths();

@@ -72,7 +72,7 @@ static class Test {
         w.Show(l[i]);
         w.Shot(Path.Combine(a[1], "win" + i + ".png"));
       }
-      foreach (var p in new[] { "Home", "Picture", "Tracking", "Games", "System", "Advanced" }) {
+      foreach (var p in new[] { "Home", "Picture", "Tracking", "Camera", "Games", "System", "Advanced" }) {
         var w = new Win();
         var n = good();
         n.Cable = n.Dp = true;
@@ -116,6 +116,10 @@ static class Test {
       } catch (Exception e) {
         File.WriteAllText(a[1], e.Message);
       }
+      return 0;
+    }
+    if (a[0] == "--test-cameras") { // file: the USB cameras of this PC. None is switched on
+      File.WriteAllLines(a[1], Webcams.Names());
       return 0;
     }
     // the real download of a release, without installing it
