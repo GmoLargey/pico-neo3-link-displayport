@@ -89,7 +89,7 @@ struct Settings {
   std::string soundUsb;
   double stuckRest;
   int udpPort, testW, testH, winW, winH;
-  bool window, boundary;
+  bool window, boundary, light;
 
   static Settings from(const Config &c) {
     Settings s;
@@ -151,6 +151,7 @@ struct Settings {
     s.testW = (int)c.num("testRenderWidth", 0);
     s.testH = (int)c.num("testRenderHeight", 0);
     s.boundary = c.num("useHeadsetBoundary", 1) != 0;
+    s.light = c.num("lightSteamVR", 0) != 0;
     s.wifi = c.num("headsetApp", 1) != 0;
     snprintf(s.address, sizeof s.address, "%s", c.str("headsetAddress", "").c_str());
     for (int i = 0; i < kPartCount; i++) s.part[i] = c.num(kParts[i].setting, kParts[i].on) != 0;

@@ -33,7 +33,7 @@ class Shown {                    // what SteamVR tells a game about headset and 
 static class Games {
   const string Pads = "pico_controller", Hands = "n3ldp_hand", Current = "_250820_CurrentURL_";
 
-  static Json Read(string file) {
+  public static Json Read(string file) {
     try {
       return new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(
                  File.ReadAllText(file)) as Json ??
@@ -43,7 +43,7 @@ static class Games {
     }
   }
 
-  static object At(object j, params string[] path) {
+  public static object At(object j, params string[] path) {
     foreach (var p in path) {
       var d = j as Json;
       if (d == null || !d.TryGetValue(p, out j)) return null;
@@ -51,7 +51,7 @@ static class Games {
     return j;
   }
 
-  static string Config {
+  public static string Config {
     get { return Pc.SteamVRPath("config"); }
   }
 
@@ -348,6 +348,12 @@ static class Settings {
   [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
   delegate IntPtr Interface(string name, out int error);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+  delegate void SetOnOff(byte[] section, byte[] key, [MarshalAs(UnmanagedType.I1)] bool value, out int error);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+  delegate void SetWhole(byte[] section, byte[] key, int value, out int error);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+  delegate void SetNumber(byte[] section, byte[] key, float value, out int error);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)]
   delegate void SetText(byte[] section, byte[] key, byte[] value, out int error);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)]
   delegate void Remove(byte[] section, byte[] key, out int error);
@@ -360,7 +366,11 @@ static class Settings {
 
   static byte[] Utf8(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
 
-  public static void Put(string section, Dictionary<string, string> values) { // "" or null takes the entry out
+  public static void Put(string section, Dictionary<string, string> values) {
+    Put(values.Select(x => new Setting { Section = section, Key = x.Key, Value = x.Value }));
+  }
+
+  public static void Put(IEnumerable<Setting> values) { // "" or null takes the entry out
     var vr = Pc.SteamVRPath("runtime");
     var lib =
         vr == null ? IntPtr.Zero : LoadLibraryExW(Path.Combine(vr, "bin", "win64", "openvr_api.dll"), IntPtr.Zero, 8);
@@ -373,10 +383,18 @@ static class Settings {
       var t = Get<Interface>(GetProcAddress(lib, "VR_GetGenericInterface"))("FnTable:IVRSettings_003", out e);
       if (t == IntPtr.Zero || e != 0) throw new Exception("SteamVR's settings could not be opened (" + e + ").");
       foreach (var x in values) {
-        if (string.IsNullOrEmpty(x.Value))
-          Get<Remove>(Marshal.ReadIntPtr(t, 10 * IntPtr.Size))(Utf8(section), Utf8(x.Key), out e);
+        byte[] section = Utf8(x.Section), key = Utf8(x.Key);
+        Func<int, IntPtr> f = i => Marshal.ReadIntPtr(t, i * IntPtr.Size);
+        if (x.Value == null || x.Value as string == "")
+          Get<Remove>(f(10))(section, key, out e);
+        else if (x.Value is string)
+          Get<SetText>(f(4))(section, key, Utf8((string)x.Value), out e);
+        else if (x.Value is bool)
+          Get<SetOnOff>(f(1))(section, key, (bool)x.Value, out e);
+        else if (x.Value is int)
+          Get<SetWhole>(f(2))(section, key, (int)x.Value, out e);
         else
-          Get<SetText>(Marshal.ReadIntPtr(t, 4 * IntPtr.Size))(Utf8(section), Utf8(x.Key), Utf8(x.Value), out e);
+          Get<SetNumber>(f(3))(section, key, Convert.ToSingle(x.Value), out e);
         if (e != 0) throw new Exception("SteamVR did not take the change (" + e + ").");
       }
     } finally {

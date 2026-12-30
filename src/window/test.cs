@@ -109,6 +109,15 @@ static class Test {
       }
       return 0;
     }
+    if (a[0] == "--test-light") { // file on|off: "Optimise SteamVR environment" without the window
+      try {
+        Lighter.Set(a[2] == "on");
+        File.WriteAllText(a[1], "done");
+      } catch (Exception e) {
+        File.WriteAllText(a[1], e.Message);
+      }
+      return 0;
+    }
     // the real download of a release, without installing it
     if (a[0] == "--test-fetch") {
       try {

@@ -131,6 +131,13 @@ class Win {
       if (!Ask(
               "Set everything back to the defaults?\n\nThis covers the settings in this window, the hidden area, the lens file and everything under All settings. Your current values are kept in n3ldp.before-reset.ini."))
         return;
+      if (Lighter.On) try {
+          Lighter.Set(false);
+        } catch (Exception x) {
+          MessageBox.Show(w, "SteamVR's environment could not be put back, so nothing was reset.\n\n" + x.Message,
+                          "Neo 3 Link");
+          return;
+        }
       Pc.Reset();
       Fill();
       Starter.Log("settings reset");
@@ -183,6 +190,10 @@ class Win {
           Starter.Stop();
           int back = Games.UndoAll();
           if (back > 0) l("Games set to a Vive are back as they were: " + back);
+          if (Lighter.On) {
+            Lighter.Set(false);
+            l("SteamVR's environment is back as it was.");
+          }
           int r = Pc.Script(@"pc\uninstall.ps1", "-Target '" + Pc.Target.Replace("'", "''") + "'", l);
           if (r == 0) Pc.Forget();
           return r;
@@ -210,6 +221,7 @@ class Win {
           "In SteamVR, set Render Resolution to Custom and 100%, not Auto. Restart SteamVR to use a change.";
     });
     Switched(Get<CheckBox>("desktop"), on => Pc.Set(Pc.Ini, "desktopAtStart", on ? "1" : "0"));
+    Switched(Get<CheckBox>("light"), Lighten);
     Switched(Get<CheckBox>("pads"), on => Pc.Set(Pc.Ini, "picoControllers", on ? "1" : "0"));
     foreach (var p in Pages) {
       string page = p;
@@ -278,6 +290,33 @@ class Win {
     c.Unchecked += (o, e) => {
       if (!filling) a(false);
     };
+  }
+
+  void Lighten(bool on) { // takes a few seconds with SteamVR closed
+    var c = Get<CheckBox>("light");
+    var t = Text("lightText");
+    c.IsEnabled = false;
+    t.Text = "Changing SteamVR's settings...";
+    t.Visibility = Visibility.Visible;
+    var th = new Thread(() => {
+      string bad = "";
+      try {
+        Lighter.Set(on);
+      } catch (Exception e) {
+        bad = e.Message;
+      }
+      Starter.Log("SteamVR environment " + (on ? "optimised" : "put back") + (bad != "" ? ": " + bad : ""));
+      bool runs = Pc.SteamVRRuns;
+      w.Dispatcher.BeginInvoke((Action)(() => {
+        filling = true;
+        c.IsChecked = Lighter.On;
+        filling = false;
+        c.IsEnabled = true;
+        t.Text = bad != "" ? bad : runs ? "Restart SteamVR to finish." : "Done.";
+      }));
+    });
+    th.IsBackground = true;
+    th.Start();
   }
 
   void Slide(string name, string key, Action<double> show) { // shows at once, saves when the slider rests
@@ -906,6 +945,7 @@ class Win {
       b.IsChecked = Pc.Get(Pc.Ini, t[0], t[2]) == t[1];
     }
     foreach (CheckBox c in Get<WrapPanel>("parts").Children) c.IsChecked = Pc.Get(Pc.Ini, (string)c.Tag, "0") == "1";
+    if (Get<CheckBox>("light").IsEnabled) Get<CheckBox>("light").IsChecked = Lighter.On;
     Get<CheckBox>("pads").IsChecked = Pc.Get(Pc.Ini, "picoControllers", "1") != "0";
     Get<CheckBox>("desktop").IsChecked = Pc.Get(Pc.Ini, "desktopAtStart", "0") != "0";
     Get<CheckBox>("auto").IsChecked = Pc.AutoStart;

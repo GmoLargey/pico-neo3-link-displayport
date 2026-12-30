@@ -363,7 +363,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
   // too, with floorHeightCm on top (blankPose). walls.txt has the ones SteamVR got last. Without a new one the room
   // stays as it is, so other programs may change it.
   std::vector<std::pair<float, float>> walls_;
-  bool wallsNew_ = false;
+  bool wallsNew_ = false, light_ = false;
   double wallsAt_ = 0;
   int wallsTries_ = 0;
 #ifdef _WIN32
@@ -393,6 +393,10 @@ class Provider : public vr::IServerTrackedDeviceProvider {
         logf("not used, it is not a room");
         return;
       }
+    if (cfg().light) {
+      p = fewerWalls(p, 48); // most of what the boundary costs goes with the number of walls
+      logf("with %zu walls, as SteamVR's surroundings are set to light", p.size());
+    }
     {
       std::ifstream f(home() / "walls.txt");
       float x, z;
@@ -580,6 +584,7 @@ public:
       return vr::VRInitError_Init_HmdNotFound;
     }
     s_.reset(new Session);
+    light_ = s.light;
     deskAsked_ = false;
     {
       std::ifstream f(home() / "distortion.ini", std::ios::binary);
@@ -725,7 +730,8 @@ public:
       s_->hmd.applyIpd();
       logf("eyes %.0f mm behind the tracked point", s_->hmd.depthShown * 1000);
     }
-    if (s_->boundaryDirty.exchange(false)) newBoundary();
+    const bool light = cfg().light;
+    if (s_->boundaryDirty.exchange(false) || light != light_) light_ = light, newBoundary();
     runWalls(nowSeconds());
     addControllers();
     if (s_->bodySeen) addBody();

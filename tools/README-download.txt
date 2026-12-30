@@ -59,10 +59,11 @@ YOUR BOUNDARY
   Draw it in the headset's own system before you start DisplayPort mode. SteamVR takes it over, floor included.
   The floor can be raised or lowered in "Neo 3 Link" on the "Tracking" page, also while you play.
 
-NEW IN BETA 25
-  - Aircar: sticks, buttons and the pause menu work without choosing another controller layout.
-    Hold A for half a second to recentre while you fly.
-    Sit the way you'll fly before you press A on the title screen.
+NEW IN BETA 26
+  - Lower-spec PC? Switch on "Optimise SteamVR environment" on the "System" page and restart SteamVR:
+    no SteamVR Home, a plain picture background, a boundary with fewer lines, Room Setup at 20% resolution.
+    Switch it off to get your own settings back.
+    On a low-end PC, also set Resolution on the "Advanced" page to 1.0.
   The headset app is the same as in beta 21.
 
   What was new in earlier versions: https://github.com/GmoLargey/pico-neo3-link-displayport/releases

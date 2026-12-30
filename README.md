@@ -4,7 +4,7 @@
 
 **A new SteamVR driver for the Pico Neo 3 Link over its DisplayPort cable.** No root needed, no PICO Link on the PC, and the picture still goes straight to the headset's panel, not streamed. It adds touch, body and object trackers, experimental hand tracking and your boundary to SteamVR.
 
-**[⬇ Download beta 25](../../releases/tag/v1.0.0-beta.25)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
+**[⬇ Download beta 26](../../releases/tag/v1.0.0-beta.26)** · [Install](#install) · [Play](#play) · [Mirror window](#mirror-window) · [Settings](#settings) · [Something wrong?](#something-wrong)
 
 | | With PICO Link | With this driver |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 You need a **Pico Neo 3 Link** with its DisplayPort cable, **Windows 10 or 11** with **SteamVR**, and the headset on the same home network as the PC.
 
-1. Download the [zip](../../releases/tag/v1.0.0-beta.25), right-click it and choose **Extract All**.
+1. Download the [zip](../../releases/tag/v1.0.0-beta.26), right-click it and choose **Extract All**.
 2. Close SteamVR and open **Neo 3 Link** in the unpacked folder. If Windows warns about an unknown app, choose **More info > Run anyway**.
 3. **This PC:** press **Install**.
 4. **Headset:** turn on USB debugging, connect it by USB without starting DisplayPort mode, and press **Install**.
@@ -99,7 +99,7 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | **Picture** | Sharpness and colour, colour fringes, mirror window, and **Hidden area**, which stops games drawing edges you can't see (on at 115) |
 | **Tracking** | Hand tracking and what each gesture does, body trackers, floor height, other controllers instead of PICO's |
 | **Games** | Help for games with no hands, hands in the wrong place, or that don't start: show one a Vive, move its hands to yours, report it |
-| **System** | OpenXR runtime (has to be SteamVR), updates, reset, remove |
+| **System** | OpenXR runtime (has to be SteamVR), a lighter SteamVR environment, updates, reset, remove |
 | **Advanced** | Controller movement, picture timing, eye depth, resolution, 72 or 90 Hz |
 
 **Hand tracking:** switch it on once, then put the controllers down. For games that only know controllers, switch on **Hands act as controllers**. Turn your right palm to your face and pinch for SteamVR's menu.
@@ -111,6 +111,8 @@ In the PC window, and most of them also in SteamVR under **Settings > Neo 3 Link
 | **Night mode** dims the picture | **General** |
 | **Frame limit** holds a heavy game at a steady lower rate | **Video > Per-Application Video Settings**, choose the game, **Throttling Behavior > Limit** |
 | **Prism correction** shifts each eye's picture for people with double vision | **General > Accessibility**. Only use the values from your prescription, then restart SteamVR. |
+
+**Lower-spec PC?** Switch on **System > Optimise SteamVR environment**: no SteamVR Home, a plain picture background, a boundary with fewer lines. Also set **Resolution** on the **Advanced** page to 1.0.
 
 **Resolution:** set SteamVR's **Render Resolution** to **Custom** and 100%, not **Auto**.
 

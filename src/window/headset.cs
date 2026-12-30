@@ -163,7 +163,7 @@ static class Headset {
 static class Pc {
   // who made this release: put your own name here if you publish a changed version
   public const string Name = "Neo 3 Link Community DisplayPort driver", Author = "GmoLargey";
-  public const string Version = "1.0.0-beta.25";
+  public const string Version = "1.0.0-beta.26";
   // of the headset app, as in src/app/AndroidManifest.xml: only changes with the app, so nobody has to install the same
   // one again
   public const string AppVersion = "1.0.0-beta.7";
@@ -523,14 +523,16 @@ static class Pc {
 
   [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.Synchronized)]
   public static void Set(string file, string key, string value) { // one at a time: several threads write window.ini
-    var l = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>();
-    int i = l.FindIndex(x => Regex.IsMatch(x, @"^\s*" + key + @"\s*="));
-    if (i < 0)
-      l.Add(key + " = " + value);
-    else
-      l[i] = key + " = " + value;
     Directory.CreateDirectory(Path.GetDirectoryName(file));
-    File.WriteAllLines(file, l, new UTF8Encoding(false));
+    Patient(() => {
+      var l = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>();
+      int i = l.FindIndex(x => Regex.IsMatch(x, @"^\s*" + key + @"\s*="));
+      if (i < 0)
+        l.Add(key + " = " + value);
+      else
+        l[i] = key + " = " + value;
+      File.WriteAllLines(file, l, new UTF8Encoding(false));
+    });
   }
 
   public static readonly string Own = Path.Combine(Target, "window.ini");

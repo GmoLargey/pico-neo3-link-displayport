@@ -319,6 +319,14 @@ inline std::vector<std::pair<float, float>> fewerWalls(const std::vector<std::pa
     }
     keep.insert(keep.begin() + at + 1, who);
   }
+  // SteamVR's upright lines stand where two walls meet: a long straight side without any would be hard to see
+  for (size_t k = 0; k < keep.size() && keep.size() < most;) {
+    const size_t a = keep[k], b = k + 1 < keep.size() ? keep[k + 1] : n;
+    if (b - a > 1 && std::hypot(p[b % n].first - p[a].first, p[b % n].second - p[a].second) > .31f)
+      keep.insert(keep.begin() + k + 1, (a + b) / 2);
+    else
+      k++;
+  }
   std::vector<std::pair<float, float>> q;
   for (size_t i : keep) q.push_back(p[i]);
   return q;
